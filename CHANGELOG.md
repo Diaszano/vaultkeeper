@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/Diaszano/vaultkeeper/compare/v1.2.0...v1.3.0) (2026-12-28)
+
+### Features
+
+* run the file backup every 6 hours by default ([#7](https://github.com/Diaszano/vaultkeeper/issues/7)) ([f6b4ed0](https://github.com/Diaszano/vaultkeeper/commit/f6b4ed06bcd1f864fe22014f789e881bd8e7a170))
+
 ## [1.2.0](https://github.com/Diaszano/vaultkeeper/compare/v1.1.0...v1.2.0) (2026-12-28)
 
 ### Features
