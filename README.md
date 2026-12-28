@@ -1,115 +1,129 @@
-# Vaultwarden no Railway com backup no Cloudflare R2
+**English** · [Português (Brasil)](README.pt-BR.md)
 
-[Vaultwarden](https://github.com/dani-garcia/vaultwarden) com SQLite, replicado continuamente para o R2 pelo [Litestream](https://litestream.io).
+# vaultkeeper
 
-| Dado | Como é copiado | Frequência | Criptografia |
+[![CI](https://github.com/Diaszano/vaultkeeper/actions/workflows/ci.yml/badge.svg)](https://github.com/Diaszano/vaultkeeper/actions/workflows/ci.yml)
+[![Security](https://github.com/Diaszano/vaultkeeper/actions/workflows/security.yml/badge.svg)](https://github.com/Diaszano/vaultkeeper/actions/workflows/security.yml)
+[![Latest release](https://img.shields.io/github/v/release/Diaszano/vaultkeeper)](https://github.com/Diaszano/vaultkeeper/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![GHCR](https://img.shields.io/badge/ghcr.io-diaszano%2Fvaultkeeper-blue)](https://github.com/Diaszano/vaultkeeper/pkgs/container/vaultkeeper)
+
+[Vaultwarden](https://github.com/dani-garcia/vaultwarden) on Railway with SQLite, continuously replicated to Cloudflare R2 by [Litestream](https://litestream.io), with the files backed up by [rclone](https://rclone.org).
+
+| Data | How it is backed up | Frequency and history | Encryption |
 |---|---|---|---|
-| `db.sqlite3` | Litestream, em `<bucket>/litestream/` | contínua (~1 s), 30 dias de histórico | apenas a do R2, em repouso |
-| `attachments/`, `sends/` | espelho incremental (`rclone crypt`), em `<bucket>/attachments/` | a cada 24 h; removidos ficam 30 dias no histórico | no cliente, com `BACKUP_PASSWORD` |
-| `rsa_key*`, `config.json` | `tar` + `rclone crypt`, em `<bucket>/files/` | a cada 24 h, 30 dias | no cliente, com `BACKUP_PASSWORD` |
+| `db.sqlite3` | Litestream, in `<bucket>/litestream/` | continuous (~1 s), 30 days of history | only R2's encryption at rest |
+| `attachments/`, `sends/` | incremental mirror (`rclone crypt`), in `<bucket>/attachments/` | every 24 h; removed or replaced files are kept for `BACKUP_RETENTION` (30 days), then **deleted** | client-side, with `BACKUP_PASSWORD` |
+| `rsa_key*`, `config.json` | `tar` + `rclone crypt`, in `<bucket>/files/` | every 24 h, kept for `BACKUP_RETENTION` | client-side, with `BACKUP_PASSWORD` |
 
-> O Litestream 0.5 não criptografa no cliente. O conteúdo dos cofres já é criptografado pelo Bitwarden, mas e-mails e outros metadados ficam legíveis para quem tiver acesso ao bucket.
+> Litestream 0.5 does not encrypt on the client. Vault contents are already encrypted by Bitwarden, but e-mail addresses and other metadata are readable by anyone with access to the bucket.
 
-Na inicialização, o banco é restaurado se não existir em `/data` (ou se você pedir com `RESTORE_TIMESTAMP`). Se a restauração falhar, o container para sem criar um banco vazio.
+On startup the database is restored if it does not exist in `/data` (or if you ask for it with `RESTORE_TIMESTAMP`). If the restore fails, the container stops without creating an empty database.
 
-**Use uma única réplica.** Duas instâncias gravando no mesmo caminho do R2 corrompem o backup.
+**Run a single replica.** Two instances writing to the same R2 path corrupt the backup.
 
-## Variáveis
+## Variables
 
-| Variável | Obrigatória | Descrição |
+| Variable | Required | Description |
 |---|---|---|
-| `R2_BUCKET` | sim | Nome do bucket |
-| `R2_ENDPOINT` | sim | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` (bucket na UE: `.eu.r2...`) |
-| `R2_ACCESS_KEY_ID` | sim | Access Key ID do token do R2 |
-| `R2_SECRET_ACCESS_KEY` | sim | Secret Access Key do token do R2 |
-| `BACKUP_PASSWORD` | sim | Senha do backup de arquivos. **Guarde fora deste Vaultwarden**: sem ela o backup é inútil |
-| `DOMAIN` | recomendada | URL pública, com `https://` |
-| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | recomendada | `30`. O padrão é 0 e corta o último envio do Litestream |
-| `SIGNUPS_ALLOWED` | não | Coloque `false` depois de criar as contas |
-| `ADMIN_TOKEN` | não | Hash Argon2; vazio desativa `/admin` |
-| `ALLOW_EMPTY_DB` | não | `true` **só na primeira instalação** |
-| `RESTORE_TIMESTAMP` | não | Volta o banco para um instante, em UTC com `Z` (ver abaixo) |
-| `LITESTREAM_PATH` | não | Prefixo da réplica no bucket (padrão `litestream`) |
-| `BACKUP_INTERVAL` | não | Padrão `24h` |
-| `BACKUP_INITIAL_DELAY` | não | Espera antes do primeiro backup de arquivos (padrão `5m`) |
-| `BACKUP_RETENTION` | não | Um inteiro positivo com `s`, `m`, `h`, `d`, `w`, `M` (meses) ou `y`. Padrão `30d`; formas como `1h30m` são recusadas e nada é apagado |
-| `BACKUP_HEARTBEAT_URL` | não | Recebe um GET após cada backup de arquivos com sucesso. Use um monitor (healthchecks.io, Uptime Kuma) que avise quando os pings pararem |
-| `LITESTREAM_HEARTBEAT_URL` | não | Recebe um GET a cada 5 min enquanto a replicação do banco está saudável |
+| `R2_BUCKET` | yes | Bucket name |
+| `R2_ENDPOINT` | yes | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` (EU bucket: `.eu.r2...`) |
+| `R2_ACCESS_KEY_ID` | yes | Access Key ID of the R2 token |
+| `R2_SECRET_ACCESS_KEY` | yes | Secret Access Key of the R2 token |
+| `BACKUP_PASSWORD` | yes | Password of the file backup. **Keep it outside this Vaultwarden**: without it the file backup cannot be read |
+| `DOMAIN` | recommended | Public URL, with `https://` |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | recommended | `30`. The default is 0, which cuts off Litestream's last upload |
+| `SIGNUPS_ALLOWED` | no | Set to `false` after creating the accounts |
+| `ADMIN_TOKEN` | no | Argon2 hash (`vaultwarden hash`); empty disables `/admin` |
+| `ALLOW_EMPTY_DB` | no | `true` **only on the first install** |
+| `RESTORE_TIMESTAMP` | no | Takes the database back to an instant, in UTC ending in `Z` (see below) |
+| `LITESTREAM_PATH` | no | Replica prefix in the bucket (default `litestream`) |
+| `BACKUP_INTERVAL` | no | Time between file backups (default `24h`) |
+| `BACKUP_INITIAL_DELAY` | no | Wait before the first file backup (default `5m`) |
+| `BACKUP_RETENTION` | no | How long old file backups and the file history are kept (default `30d`). One positive integer with `s`, `m` (minutes), `h`, `d`, `w`, `M` (months) or `y`. Does not change the database history |
+| `BACKUP_HEARTBEAT_URL` | no | Gets a GET after each successful file backup. Point it at a monitor (healthchecks.io, Uptime Kuma) that alerts when the pings stop |
+| `LITESTREAM_HEARTBEAT_URL` | no | Gets a GET every 5 min while database replication is healthy. A value that does not start with `http://` or `https://` is ignored, with a warning in the log |
 
-As demais variáveis do [Vaultwarden](https://github.com/dani-garcia/vaultwarden/blob/main/.env.template) (SMTP, push etc.) também funcionam. `DATA_FOLDER`, `DATABASE_URL` e `ENABLE_DB_WAL` são fixadas pelo container.
+The other [Vaultwarden variables](https://github.com/dani-garcia/vaultwarden/blob/main/.env.template) (SMTP, push and so on) work too. `DATA_FOLDER`, `DATABASE_URL` and `ENABLE_DB_WAL` are fixed by the container.
 
-## 1. Criar o bucket no R2
+## 1. Create the R2 bucket
 
-1. No painel da Cloudflare, abra **R2 Object Storage** → **Create bucket** (por exemplo, `vaultwarden-backup`). Deixe o bucket privado.
-2. Em **R2** → **Manage API Tokens** → **Create API token**, escolha **Object Read & Write** e restrinja o token a esse bucket.
-3. Copie o **Access Key ID**, o **Secret Access Key** e o endpoint S3. O secret só aparece uma vez.
+1. In the Cloudflare dashboard, open **R2 Object Storage** → **Create bucket** (for example, `vaultwarden-backup`). Keep the bucket private.
+2. In **R2** → **Manage API Tokens** → **Create API token**, choose **Object Read & Write** and restrict the token to that bucket.
+3. Copy the **Access Key ID**, the **Secret Access Key** and the S3 endpoint. The secret is shown only once.
 
-Não crie regras de lifecycle que apaguem objetos: a retenção já é feita pelo container.
+Do not create lifecycle rules that delete objects: the container already handles retention.
 
-## 2. Deploy no Railway
+## 2. Deploy on Railway
 
-A configuração é feita no painel. O repositório não tem `railway.toml`, porque o Railway está descontinuando esse formato.
+Configuration is done in the dashboard; the repository has no `railway.toml`.
 
-1. **New Project** → **Deploy from GitHub repo** → este repositório. O Railway detecta o `Dockerfile`.
-2. Adicione um **Volume** ao serviço, montado em `/data`. Sem ele o container não inicia.
-3. Em **Variables**, cadastre as variáveis de [`.env.example`](.env.example). Na primeira instalação, use `ALLOW_EMPTY_DB=true`.
-4. Em **Settings**: **Healthcheck Path** `/alive`, **Replicas** 1, **Restart Policy** `On Failure`.
-5. Em **Settings** → **Watch Paths**, informe `Dockerfile`, `entrypoint.sh`, `files-backup.sh` e `litestream.yml`. Assim o commit de release, que só muda o `CHANGELOG.md`, não provoca outro deploy.
-6. Em **Settings** → **Networking**, gere o domínio e coloque a URL em `DOMAIN`. O container escuta na porta da variável `PORT` do Railway.
-7. Crie sua conta, depois defina `SIGNUPS_ALLOWED=false` e **remova `ALLOW_EMPTY_DB`**.
-8. Confira no bucket se apareceram as pastas `litestream/`, `files/` e, havendo anexos ou sends, `attachments/`.
+1. **New Project** → **Deploy from GitHub repo** → this repository (or your fork). Railway detects the `Dockerfile`.
+2. Add a **Volume** to the service, mounted at `/data`. The container does not start without it.
+3. Under **Variables**, add the variables from [`.env.example`](.env.example). On the first install, set `ALLOW_EMPTY_DB=true`.
+4. Under **Settings**: **Healthcheck Path** `/alive`, **Replicas** 1, **Restart Policy** `On Failure`.
+5. Under **Settings** → **Watch Paths**, enter `Dockerfile`, `entrypoint.sh`, `files-backup.sh` and `litestream.yml`. This way the release commit, which only changes `CHANGELOG.md`, does not trigger another deploy.
+6. Under **Settings** → **Networking**, generate the domain and put the URL in `DOMAIN`. The container listens on the port in Railway's `PORT` variable.
+7. Create your account, then set `SIGNUPS_ALLOWED=false` and **remove `ALLOW_EMPTY_DB`**.
+8. Check that the bucket now has `litestream/`, `files/` and, if there are attachments or sends, `attachments/`. The first file backup runs 5 minutes after startup.
 
-Com volume, cada redeploy tem alguns segundos de indisponibilidade.
+With a volume, each redeploy has a few seconds of downtime.
 
-## Atualizações
+## Updates
 
-O Dependabot abre PRs quando há versão nova do Vaultwarden, do Litestream ou do rclone. O CI constrói a imagem e testa `/alive`, backup e restauração.
+Dependabot opens PRs when there is a new version of Vaultwarden, Litestream or rclone. CI builds the image and tests `/alive`, backup and restore.
 
-- **Patch**: merge automático se os checks `pr-checks` e `quality` passarem.
-- **Minor e major**: revisão manual. Leia as notas da versão antes.
+- **Patch**: merged automatically if the `pr-checks` and `quality` checks pass.
+- **Minor and major**: manual review. Read the release notes first.
 
-O Railway publica os merges na `main`, inclusive os automáticos. Uma versão patch do Vaultwarden também pode migrar o banco.
+Railway deploys merges to `main`, including the automatic ones. A Vaultwarden patch release can migrate the database too.
 
-## Restaurar
+If you set `BACKUP_RETENTION` with an earlier version of this repository, check the value: some forms that used to work, such as `1h30m`, are no longer accepted. With an unsupported value the file backup fails, no old backup is deleted and no heartbeat is sent.
 
-### Volume perdido ou novo
+## Restore
 
-Monte um volume vazio em `/data`, mantenha as mesmas variáveis (sem `ALLOW_EMPTY_DB`) e faça o deploy. O banco e os arquivos voltam sozinhos.
+### Lost or new volume
 
-No bucket, os arquivos ficam assim:
+Mount an empty volume at `/data`, keep the same variables (without `ALLOW_EMPTY_DB`) and deploy. The database and the files come back on their own.
+
+In the bucket, the files are laid out like this:
 
 ```text
-files/files-<ts>.tar.gz                  config.json e rsa_key*
-attachments/current/{attachments,sends}  espelho atual
-attachments/history/<ts>/                o que o backup de <ts> removeu ou substituiu
+files/files-<ts>.tar.gz                  config.json and rsa_key*
+attachments/current/{attachments,sends}  current mirror
+attachments/history/<ts>/                what the backup at <ts> removed or replaced
 ```
 
-Os nomes dentro de `files/` e `attachments/` são criptografados. Backups antigos, com anexos dentro do tar, continuam restaurando.
+File names inside `files/` and `attachments/` are encrypted. Older backups, with the attachments inside the tar, still restore.
 
-Se `attachments/` estiver vazia ou ausente e o espelho tiver mais de 5 arquivos, o backup não a sincroniza, não apaga nada antigo e termina com erro. Perda parcial não é detectada: os arquivos vão para o histórico e somem depois de `BACKUP_RETENTION`.
+**The history is not permanent.** A successful backup deletes history runs older than `BACKUP_RETENTION`, so a file removed or overwritten in `/data` can be recovered only within that window.
 
-Se a perda não foi intencional, `files-backup.sh restore` traz de volta o que falta. Se você apagou tudo de propósito, o erro se repete até existir um arquivo novo no diretório.
+If `attachments/` is empty or missing and its mirror holds more than 5 files, the backup does not sync it, deletes nothing old, sends no heartbeat and ends with an error. This guard covers `attachments/` only, not `sends/` (sends expire on their own). Partial loss is not detected: the missing files move to the history and are gone after `BACKUP_RETENTION`.
 
-### Voltar o banco para um instante
+If the loss was not intended, `files-backup.sh restore` brings back what is missing. If you deleted everything on purpose, the error repeats until there is a new file in the directory.
 
-Defina `RESTORE_TIMESTAMP` em UTC, por exemplo `2026-12-27T12:00:00Z`. No deploy seguinte, o banco é restaurado para esse instante e o anterior fica em `/data/db.sqlite3.before-restore-*`. Cada valor é aplicado uma única vez. Os anexos e sends removidos depois desse instante também voltam, se ainda estiverem no histórico. Só vale UTC terminado em `Z`; `+00:00` é recusado. **Remova a variável depois.**
+### Take the database back to an instant
 
-### Restaurar arquivos manualmente
+Set `RESTORE_TIMESTAMP` in UTC, for example `2026-12-27T12:00:00Z`. On the next deploy the database is restored to that instant and the previous one is kept as `/data/db.sqlite3.before-restore-*`. Each value is applied only once. Attachments and sends removed after that instant come back too, if they are still in the history. Files already on the volume are not overwritten. Only UTC ending in `Z` is accepted; `+00:00` is refused. The database history goes back 30 days. **Remove the variable afterwards.**
 
-Com `railway ssh` no serviço:
+### Restore files by hand
+
+With `railway ssh` into the service:
 
 ```sh
-files-backup.sh list                                     # backups disponíveis
-files-backup.sh restore files-20261227T030000Z.tar.gz    # sobrescreve com o tar; do espelho, só o que falta
-files-backup.sh restore-history 20261227T030000Z         # desfaz o que o backup desse horário removeu
-files-backup.sh backup                                   # força um backup agora
+files-backup.sh list                                     # available tar backups
+files-backup.sh restore files-20261227T030000Z.tar.gz    # overwrites from the tar; from the mirror, only what is missing
+files-backup.sh restore-history 20261227T030000Z         # brings back what the backup at that time removed or replaced
+files-backup.sh backup                                   # runs a backup now
 ```
 
-Reinicie o serviço depois de restaurar `rsa_key*` ou `config.json`.
+The `<ts>` for `restore-history` is the timestamp in the tar names shown by `list`. It overwrites files in `/data` with the versions from that run.
 
-### Conferir o backup no seu computador
+Restart the service after restoring `rsa_key*` or `config.json`.
 
-Com um `.env` preenchido, restaure só o banco em um arquivo local:
+### Check the backup on your computer
+
+With a filled-in `.env`, restore only the database into a local file:
 
 ```sh
 docker build -t vw .
@@ -117,16 +131,16 @@ docker run --rm --env-file .env -v "$PWD/restore:/out" \
   --entrypoint litestream vw restore -integrity-check full -o /out/db.sqlite3 /data/db.sqlite3
 ```
 
-Não suba o container completo com o mesmo bucket enquanto a produção estiver no ar: seriam dois escritores. Apague a pasta `restore/` depois.
+Do not start the full container against the same bucket while production is running: that would be two writers. Delete the `restore/` directory afterwards.
 
-## Voltar para a versão anterior
+## Roll back to the previous version
 
-**Limite dos backups de arquivos:** uma imagem anterior ao espelho incremental restaura só `rsa_key*` e `config.json` dos backups novos. O espelho `attachments/` continua no bucket, mas ela não o restaura; volte a uma imagem atual para recuperá-lo.
+**Limit of the file backups:** an image older than the incremental mirror restores only `rsa_key*` and `config.json` from the new backups. The `attachments/` mirror stays in the bucket, but that image does not restore it; go back to a current image to recover it.
 
-Uma versão nova pode migrar o banco, e a antiga pode não abrir o banco migrado. Por isso, volte o código **e** o banco:
+A new version can migrate the database, and the old one may not open the migrated database. So roll back the code **and** the database:
 
-1. Anote o horário (UTC) do deploy da atualização, em **Deployments** no Railway, e escolha um instante um pouco antes dele. **Tudo o que foi salvo depois se perde**; exporte os cofres antes, se conseguir.
-2. No `.github/dependabot.yml`, dentro do item `docker`, ignore a versão problemática. Sem isso o PR volta, e um patch seria mesclado de novo:
+1. Note the time (UTC) of the update's deploy, under **Deployments** on Railway, and pick an instant shortly before it. **Everything saved after it is lost**; export the vaults first, if you can.
+2. In `.github/dependabot.yml`, inside the `docker` entry, ignore the bad version. Without this the PR comes back, and a patch would be merged again:
 
    ```yaml
        ignore:
@@ -134,54 +148,58 @@ Uma versão nova pode migrar o banco, e a antiga pode não abrir o banco migrado
            versions: ["X.Y.Z"]
    ```
 
-3. Em um branch `revert/<descricao>`, reverta o commit da atualização (`git revert --no-commit <sha>`), inclua o passo 2, faça o commit como `revert: volta o vaultwarden` e abra o PR. O `git revert` sem `--no-commit` gera uma mensagem que o `pr-checks` recusa.
-4. Quando o deploy da versão antiga terminar (ou falhar), defina `RESTORE_TIMESTAMP` com o instante escolhido.
-5. Depois de validar, remova `RESTORE_TIMESTAMP`.
+3. On a `revert/<description>` branch, revert the update commit (`git revert --no-commit <sha>`), include step 2, commit as `revert: roll back vaultwarden` and open the PR. `git revert` without `--no-commit` produces a message that `pr-checks` rejects.
+4. When the deploy of the old version finishes (or fails), set `RESTORE_TIMESTAMP` to the chosen instant.
+5. After checking the result, remove `RESTORE_TIMESTAMP`.
 
-Contas criadas ou migradas para a criptografia V2 (Vaultwarden 1.38) não voltam para V1 e exigem clientes 2026.10.1 ou mais novos.
+Accounts created with or migrated to V2 encryption (Vaultwarden 1.38) do not go back to V1 and require clients 2026.10.1 or newer.
 
-## Imagem no GHCR
+## GHCR image
 
-Cada versão publicada pelo semantic-release também vira uma imagem `linux/amd64` e `linux/arm64`, com as tags `X.Y.Z`, `X.Y`, `X` e `latest`:
+Each version published by semantic-release also becomes a `linux/amd64` and `linux/arm64` image, tagged `X.Y.Z`, `X.Y`, `X` and `latest`:
 
 ```sh
 docker pull ghcr.io/diaszano/vaultkeeper:latest
 ```
 
-A versão é a deste repositório, não a do Vaultwarden. Pré-releases não geram imagem, e o Railway continua construindo pelo `Dockerfile`.
+The version is this repository's, not Vaultwarden's. Each image ships with an SBOM and provenance, and its Alpine packages are upgraded at build time. It is **not** scanned: the latest rclone and Litestream releases still carry HIGH CVEs in Go dependencies, which would block every image. Pre-releases produce no image, and Railway keeps building from the `Dockerfile`.
 
-## Configurar o repositório no GitHub
+## GitHub repository setup
 
-Os workflows usam os de [Diaszano/workflows](https://github.com/Diaszano/workflows). Antes do primeiro PR:
+The workflows use the ones in [Diaszano/workflows](https://github.com/Diaszano/workflows). The branch ruleset is **already applied** to this repository; follow these steps for a fork, before its first PR, replacing `<owner>/<repo>`:
 
-1. Instale o app de release no repositório e cadastre a variável `RELEASE_APP_ID` e o secret `RELEASE_APP_PRIVATE_KEY`.
-2. Cadastre os dois também nos secrets do Dependabot:
+1. Install the release app on the repository and add the `RELEASE_APP_ID` variable and the `RELEASE_APP_PRIVATE_KEY` secret.
+2. Add both to the Dependabot secrets as well:
 
    ```sh
-   gh secret set RELEASE_APP_PRIVATE_KEY --app dependabot -R Diaszano/vaultkeeper < chave.pem
-   gh secret set RELEASE_APP_ID --app dependabot -R Diaszano/vaultkeeper --body "<client id>"
+   gh secret set RELEASE_APP_PRIVATE_KEY --app dependabot -R <owner>/<repo> < key.pem
+   gh secret set RELEASE_APP_ID --app dependabot -R <owner>/<repo> --body "<client id>"
    ```
 
-3. No clone de `Diaszano/workflows`, aplique o padrão: `scripts/github-standard.sh Diaszano/vaultkeeper`.
+3. In a clone of `Diaszano/workflows`, apply the standard: `scripts/github-standard.sh <owner>/<repo>`.
 
-**Não pule o passo 3.** O merge automático espera os checks obrigatórios do ruleset. Sem eles, um PR de patch pode entrar sem teste.
+**Do not skip step 3.** Auto-merge waits for the ruleset's required checks. Without them, a patch PR can be merged untested.
 
-| Workflow | O que faz |
+| Workflow | What it does |
 |---|---|
-| `ci.yml` | `pr-checks` (branch, título e commits) e `quality` (`mise run ci`) |
-| `release.yml` | semantic-release depois do CI na `main` (ou pré-release) e imagem no GHCR |
-| `auto-merge.yml` | merge dos patches do Dependabot |
-| `security.yml` | Gitleaks e dependency review |
-| `mise-tools.yml` | PR semanal com as ferramentas do `mise.toml`, mesclado sozinho |
+| `ci.yml` | `pr-checks` (branch, title and commits) and `quality` (`mise run ci`) |
+| `release.yml` | semantic-release after CI on `main` (or a pre-release), and the GHCR image |
+| `auto-merge.yml` | merges Dependabot patches |
+| `security.yml` | Gitleaks and dependency review |
+| `mise-tools.yml` | weekly PR for the tools in `mise.toml`, merged on its own |
 
-## Desenvolvimento
+## Development
 
-Com o [mise](https://mise.jdx.dev) e o Docker:
+With [mise](https://mise.jdx.dev) and Docker:
 
 ```sh
-mise install        # ferramentas do mise.toml
-mise run hooks      # instala os hooks do hk (uma vez por clone)
-mise run ci         # tudo o que o CI roda
+mise install        # tools from mise.toml
+mise run hooks      # installs the hk hooks (once per clone)
+mise run ci         # everything CI runs
 ```
 
-Os hooks: `pre-commit` (gitleaks e higiene de arquivos), `commit-msg` (Conventional Commits) e `pre-push` (`tests/smoke.sh`).
+The hooks: `pre-commit` (gitleaks and file hygiene), `commit-msg` (Conventional Commits) and `pre-push` (`tests/smoke.sh`).
+
+## License
+
+The files in this repository are under the [MIT License](LICENSE). The image contains software under its own licenses: [Vaultwarden](https://github.com/dani-garcia/vaultwarden) (AGPL-3.0), [Litestream](https://github.com/benbjohnson/litestream) (Apache-2.0) and [rclone](https://github.com/rclone/rclone) (MIT).

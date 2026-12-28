@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-die() { echo "ERRO: $*" >&2; exit 1; }
+die() { echo "ERROR: $*" >&2; exit 1; }
 
 for v in R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY BACKUP_PASSWORD; do
-  [ -n "${!v:-}" ] || die "variável obrigatória ausente: $v"
+  [ -n "${!v:-}" ] || die "missing required variable: $v"
 done
 
-# Sem o volume, anexos e chaves seriam perdidos a cada deploy.
+# Without the volume, attachments and keys would be lost on every deploy.
 if [ -n "${RAILWAY_ENVIRONMENT_ID:-}" ] && [ "${RAILWAY_VOLUME_MOUNT_PATH:-}" != /data ]; then
-  die "monte um volume do Railway em /data"
+  die "mount a Railway volume at /data"
 fi
 
-# Fixos: o Litestream só replica este arquivo, e só em modo WAL.
+# Fixed: Litestream only replicates this file, and only in WAL mode.
 export DATA_FOLDER=/data DATABASE_URL=sqlite:///data/db.sqlite3 ENABLE_DB_WAL=true
 export ROCKET_PORT="${PORT:-${ROCKET_PORT:-80}}"
 
@@ -23,7 +23,7 @@ if [ -n "${LITESTREAM_HEARTBEAT_URL:-}" ] && ! [[ "$LITESTREAM_HEARTBEAT_URL" =~
 fi
 
 db=/data/db.sqlite3
-# RESTORE_TIMESTAMP vale uma única vez por valor, mesmo com banco no volume.
+# RESTORE_TIMESTAMP applies once per value, even with a database on the volume.
 applied=/data/.restored-at
 pending="${RESTORE_TIMESTAMP:-}"
 if [ -e "$applied" ] && [ "$(cat "$applied")" = "$pending" ]; then pending=; fi
@@ -39,21 +39,21 @@ if [ ! -e "$db" ] || [ -n "$pending" ]; then
   if [ -n "$pending" ]; then
     args+=(-timestamp "$pending")
   elif [ "${ALLOW_EMPTY_DB:-false}" = true ]; then
-    # Sem esta opção, réplica vazia é erro: nunca criar um banco vazio por engano.
+    # Without this option an empty replica is an error: never create an empty database by mistake.
     args+=(-if-replica-exists)
   fi
 
-  echo "restaurando do R2..."
+  echo "restoring from R2..."
   litestream restore "${args[@]}" -o "$db.restoring" "$db"
   RESTORE_TIMESTAMP="$pending" files-backup.sh restore
 
-  # Só mexe no banco atual depois que a restauração deu certo. Um WAL órfão
-  # corromperia o restaurado, então sai junto.
+  # The current database is only touched after the restore succeeded. An orphan WAL
+  # would corrupt the restored one, so it moves along.
   old="$db.before-restore-$(date -u +%Y%m%dT%H%M%SZ)"
   for suffix in "" -wal -shm; do
     if [ -e "$db$suffix" ]; then mv "$db$suffix" "$old$suffix"; fi
   done
-  # O banco entra por último: ele marca que a restauração terminou.
+  # The database goes in last: it marks that the restore finished.
   if [ -e "$db.restoring" ]; then mv "$db.restoring" "$db"; fi
   if [ -n "$pending" ]; then printf %s "$pending" > "$applied"; fi
 fi
