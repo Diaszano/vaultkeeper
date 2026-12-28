@@ -94,6 +94,20 @@ must_refuse "credencial errada" ALLOW_EMPTY_DB=true R2_SECRET_ACCESS_KEY=errada
 start ALLOW_EMPTY_DB=true
 wait_alive
 echo "ok: /alive"
+
+# The image healthcheck must follow PORT, as the entrypoint does.
+stop
+start PORT=8080
+check="$(docker inspect -f '{{index .Config.Healthcheck.Test 1}}' "$image")"
+for i in $(seq 60); do
+  if docker exec "$id-app" sh -c "$check" >/dev/null 2>&1; then break; fi
+  [ "$i" -lt 60 ] || fail "healthcheck with PORT=8080"
+  sleep 1
+done
+echo "ok: healthcheck with PORT=8080"
+stop
+start
+wait_alive
 invite antes@example.com
 docker exec "$id-app" sh -c 'mkdir -p /data/attachments/x && echo anexo > /data/attachments/x/f'
 original_key="$(key_hash)"
