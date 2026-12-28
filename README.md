@@ -120,6 +120,16 @@ Uma versão nova pode migrar o banco, e a antiga pode não abrir o banco migrado
 
 Contas criadas ou migradas para a criptografia V2 (Vaultwarden 1.38) não voltam para V1 e exigem clientes 2026.10.1 ou mais novos.
 
+## Imagem no GHCR
+
+Cada versão publicada pelo semantic-release também vira uma imagem `linux/amd64` e `linux/arm64`, com as tags `X.Y.Z`, `X.Y`, `X` e `latest`:
+
+```sh
+docker pull ghcr.io/diaszano/vaultkeeper:latest
+```
+
+A versão é a deste repositório, não a do Vaultwarden. Pré-releases não geram imagem, e o Railway continua construindo pelo `Dockerfile`.
+
 ## Configurar o repositório no GitHub
 
 Os workflows usam os de [Diaszano/workflows](https://github.com/Diaszano/workflows). Antes do primeiro PR:
@@ -139,7 +149,7 @@ Os workflows usam os de [Diaszano/workflows](https://github.com/Diaszano/workflo
 | Workflow | O que faz |
 |---|---|
 | `ci.yml` | `pr-checks` (branch, título e commits) e `quality` (`mise run ci`) |
-| `release.yml` | semantic-release depois do CI na `main`, ou pré-release |
+| `release.yml` | semantic-release depois do CI na `main` (ou pré-release) e imagem no GHCR |
 | `auto-merge.yml` | merge dos patches do Dependabot |
 | `security.yml` | Gitleaks e dependency review |
 | `mise-tools.yml` | PR semanal com as ferramentas do `mise.toml`, mesclado sozinho |

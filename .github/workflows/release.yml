@@ -96,3 +96,17 @@ jobs:
       sha: ${{ needs.gate.outputs.expected-sha }}
     secrets:
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+  # Publishes each released version to ghcr.io as X.Y.Z, X.Y, X and latest.
+  docker:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: Diaszano/workflows/.github/workflows/docker.yml@v2
+    with:
+      runs-on: "ubuntu-latest"
+      ref: ${{ needs.release.outputs.tag }}
+      version: ${{ needs.release.outputs.version }}
+      platforms: linux/amd64,linux/arm64
