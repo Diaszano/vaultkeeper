@@ -13,8 +13,8 @@
 | Data | How it is backed up | Frequency and history | Encryption |
 |---|---|---|---|
 | `db.sqlite3` | Litestream, in `<bucket>/litestream/` | continuous (~1 s), 30 days of history | only R2's encryption at rest |
-| `attachments/`, `sends/` | incremental mirror (`rclone crypt`), in `<bucket>/attachments/` | every 24 h; removed or replaced files are kept for `BACKUP_RETENTION` (30 days), then **deleted** | client-side, with `BACKUP_PASSWORD` |
-| `rsa_key*`, `config.json` | `tar` + `rclone crypt`, in `<bucket>/files/` | every 24 h, kept for `BACKUP_RETENTION` | client-side, with `BACKUP_PASSWORD` |
+| `attachments/`, `sends/` | incremental mirror (`rclone crypt`), in `<bucket>/attachments/` | every 6 h; removed or replaced files are kept for `BACKUP_RETENTION` (30 days), then **deleted** | client-side, with `BACKUP_PASSWORD` |
+| `rsa_key*`, `config.json` | `tar` + `rclone crypt`, in `<bucket>/files/` | every 6 h, kept for `BACKUP_RETENTION` | client-side, with `BACKUP_PASSWORD` |
 
 > Litestream 0.5 does not encrypt on the client. Vault contents are already encrypted by Bitwarden, but e-mail addresses and other metadata are readable by anyone with access to the bucket.
 
@@ -38,7 +38,7 @@ On startup the database is restored if it does not exist in `/data` (or if you a
 | `ALLOW_EMPTY_DB` | no | `true` **only on the first install** |
 | `RESTORE_TIMESTAMP` | no | Takes the database back to an instant, in UTC ending in `Z` (see below) |
 | `LITESTREAM_PATH` | no | Replica prefix in the bucket (default `litestream`) |
-| `BACKUP_INTERVAL` | no | Time between file backups (default `24h`) |
+| `BACKUP_INTERVAL` | no | Time between file backups (default `6h`) |
 | `BACKUP_INITIAL_DELAY` | no | Wait before the first file backup (default `5m`) |
 | `BACKUP_RETENTION` | no | How long old file backups and the file history are kept (default `30d`). One positive integer with `s`, `m` (minutes), `h`, `d`, `w`, `M` (months) or `y`. Does not change the database history |
 | `BACKUP_HEARTBEAT_URL` | no | Gets a GET after each successful file backup. Point it at a monitor (healthchecks.io, Uptime Kuma) that alerts when the pings stop |

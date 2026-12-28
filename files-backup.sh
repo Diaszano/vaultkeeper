@@ -168,7 +168,7 @@ case "${1:-}" in
     sleep "${BACKUP_INITIAL_DELAY:-5m}"
     while true; do
       "$0" backup || echo "ERROR: file backup failed" >&2
-      sleep "${BACKUP_INTERVAL:-24h}"
+      sleep "${BACKUP_INTERVAL:-6h}"
     done
     ;;
   *) echo "usage: $0 backup|list|restore [file]|restore-history <ts>|loop" >&2; exit 2 ;;
