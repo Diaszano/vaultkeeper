@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/Diaszano/vaultkeeper/compare/v1.0.0...v1.1.0) (2026-12-28)
+
+### Features
+
+* publish the image to ghcr on each release ([#2](https://github.com/Diaszano/vaultkeeper/issues/2)) ([ae17c9b](https://github.com/Diaszano/vaultkeeper/commit/ae17c9bde7bb2cff0c30fc7b32366d748174d021))
+
 ## 1.0.0 (2026-12-28)
 
 ### Features
