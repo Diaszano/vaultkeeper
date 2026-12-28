@@ -102,7 +102,7 @@ jobs:
     needs: release
     if: needs.release.outputs.released == 'true'
     permissions:
-      contents: read
+      contents: write # attaches the SBOM to the GitHub release
       packages: write
     uses: Diaszano/workflows/.github/workflows/docker.yml@v2
     with:
@@ -110,3 +110,6 @@ jobs:
       ref: ${{ needs.release.outputs.tag }}
       version: ${{ needs.release.outputs.version }}
       platforms: linux/amd64,linux/arm64
+      scan: true
+      sbom: true
+      attestations: true
