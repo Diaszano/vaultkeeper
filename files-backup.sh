@@ -85,8 +85,8 @@ backup() {
     source="$data/$name"
     if [ -z "$found" ]; then
       [ -n "$mirrored" ] || continue
-      # Mass-loss guard: a wiped directory must not empty the mirror.
-      if [ "$(wc -l <<<"$mirrored")" -gt 5 ]; then
+      # Mass-loss guard: a wiped directory must not empty the mirror. Sends expire on their own.
+      if [ "$name" = attachments ] && [ "$(wc -l <<<"$mirrored")" -gt 5 ]; then
         echo "ERROR: $data/$name is missing or empty but its mirror holds more than 5 files; not syncing it" >&2
         skipped=1
         continue

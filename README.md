@@ -86,7 +86,7 @@ attachments/history/<ts>/                o que o backup de <ts> removeu ou subst
 
 Os nomes dentro de `files/` e `attachments/` são criptografados. Backups antigos, com anexos dentro do tar, continuam restaurando.
 
-Se `attachments/` ou `sends/` estiver vazia ou ausente e o espelho tiver mais de 5 arquivos, o backup não a sincroniza, não apaga nada antigo e termina com erro. Perda parcial não é detectada: os arquivos vão para o histórico e somem depois de `BACKUP_RETENTION`.
+Se `attachments/` estiver vazia ou ausente e o espelho tiver mais de 5 arquivos, o backup não a sincroniza, não apaga nada antigo e termina com erro. Perda parcial não é detectada: os arquivos vão para o histórico e somem depois de `BACKUP_RETENTION`.
 
 Se a perda não foi intencional, `files-backup.sh restore` traz de volta o que falta. Se você apagou tudo de propósito, o erro se repete até existir um arquivo novo no diretório.
 

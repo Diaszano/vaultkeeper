@@ -261,8 +261,9 @@ docker run --rm -v "$id-data:/data" --entrypoint sh "$image" -c \
   'test -s /data/db.sqlite3 && ! ls /data/db.sqlite3.restoring* 2>/dev/null' || fail "timestamp with offset: database touched"
 echo "ok: refuses a timestamp with an offset"
 
-start BACKUP_HEARTBEAT_URL=http://hb:8000/backup
+start BACKUP_HEARTBEAT_URL=http://hb:8000/backup LITESTREAM_HEARTBEAT_URL=hb:8000/no-scheme
 wait_alive
+echo "ok: a malformed heartbeat URL does not stop the vault"
 
 # A wrong password must not start a second backup set.
 before="$(objects)"
@@ -285,6 +286,15 @@ app 'rm -r /data/attachments'
 if backup; then fail "mass-loss guard ignored a missing directory"; fi
 [ "$(count "$(current)")" = 6 ] || fail "mass-loss guard lost the mirror"
 echo "ok: mass-loss guard"
+
+# Sends expire on their own, so an empty sends/ is never mass loss.
+# shellcheck disable=SC2016
+app 'mkdir -p /data/attachments/x /data/sends/s && echo 1 > /data/attachments/x/f1 && for i in 1 2 3 4 5 6; do echo $i > /data/sends/s/$i; done'
+backup
+app 'rm /data/sends/s/*'
+backup || fail "expired sends tripped the mass-loss guard"
+[ -z "$(remote lsf -R --files-only mirror:current/sends)" ] || fail "expired sends still in current"
+echo "ok: expired sends are synced"
 
 # Unsupported retention purges nothing.
 before="$(objects)"

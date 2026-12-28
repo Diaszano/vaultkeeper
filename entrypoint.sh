@@ -16,6 +16,12 @@ fi
 export DATA_FOLDER=/data DATABASE_URL=sqlite:///data/db.sqlite3 ENABLE_DB_WAL=true
 export ROCKET_PORT="${PORT:-${ROCKET_PORT:-80}}"
 
+# Litestream rejects its whole config on a bad URL, and monitoring must not stop the vault.
+if [ -n "${LITESTREAM_HEARTBEAT_URL:-}" ] && ! [[ "$LITESTREAM_HEARTBEAT_URL" =~ ^https?:// ]]; then
+  echo "WARNING: ignoring LITESTREAM_HEARTBEAT_URL: it must start with http:// or https://" >&2
+  unset LITESTREAM_HEARTBEAT_URL
+fi
+
 db=/data/db.sqlite3
 # RESTORE_TIMESTAMP vale uma única vez por valor, mesmo com banco no volume.
 applied=/data/.restored-at
