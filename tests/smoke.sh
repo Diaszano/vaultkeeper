@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Constrói a imagem e testa /alive, backup e restauração contra um S3 local.
+# Builds the image and tests /alive, backup and restore against a local S3.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,9 +19,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-fail() { echo "FALHOU: $*" >&2; exit 1; }
+fail() { echo "FAILED: $*" >&2; exit 1; }
 
-# start [VAR=valor ...]: sobe a aplicação no volume atual.
+# start [VAR=value ...]: starts the application on the current volume.
 start() {
   local extra=() v
   for v in "$@"; do extra+=(-e "$v"); done
@@ -43,7 +43,7 @@ wait_alive() {
     fi
     sleep 1
   done
-  fail "/alive não respondeu"
+  fail "/alive did not answer"
 }
 
 invite() { curl -fsS -b "$jar" -H 'Content-Type: application/json' -d "{\"email\":\"$1\"}" "$url/admin/invite" >/dev/null; }
@@ -55,17 +55,17 @@ wipe() {
   docker volume rm "$id-data" >/dev/null
 }
 
-# O container deve parar com erro e sem deixar um banco no volume.
+# The container must exit with an error and leave no database on the volume.
 must_refuse() {
   local why="$1"; shift
   start "$@"
   local code
   code="$(timeout_wait)"
-  [ "$code" != 0 ] || fail "$why: saiu com código 0"
+  [ "$code" != 0 ] || fail "$why: exit code 0"
   docker run --rm -v "$id-data:/data" --entrypoint sh "$image" -c '! test -e /data/db.sqlite3' \
-    || fail "$why: criou um banco"
+    || fail "$why: created a database"
   wipe
-  echo "ok: recusa iniciar ($why)"
+  echo "ok: refuses to start ($why)"
 }
 
 timeout_wait() {
@@ -79,7 +79,7 @@ timeout_wait() {
   echo 0
 }
 
-# Encerramento limpo: o Litestream envia o que falta.
+# Clean shutdown: Litestream ships what is left.
 stop() { docker stop -t 30 "$id-app" >/dev/null; }
 
 docker build -t "$image" .
@@ -88,8 +88,8 @@ docker run -d --name "$id-s3" --network "$id" --network-alias s3 --entrypoint sh
   -c 'mkdir -p /srv/vw /srv/empty && exec rclone serve s3 --auth-key testkey,testsecret --addr :8080 /srv' >/dev/null
 sleep 2
 
-must_refuse "réplica vazia"
-must_refuse "credencial errada" ALLOW_EMPTY_DB=true R2_SECRET_ACCESS_KEY=errada
+must_refuse "empty replica"
+must_refuse "wrong credentials" ALLOW_EMPTY_DB=true R2_SECRET_ACCESS_KEY=errada
 
 start ALLOW_EMPTY_DB=true
 wait_alive
@@ -119,50 +119,50 @@ invite depois@example.com
 stop
 wipe
 
-must_refuse "senha de backup errada" BACKUP_PASSWORD=outra
+must_refuse "wrong backup password" BACKUP_PASSWORD=outra
 
 start
 wait_alive
-has_user antes@example.com || fail "usuário não restaurado"
-has_user depois@example.com || fail "última escrita não restaurada"
-[ "$(docker exec "$id-app" cat /data/attachments/x/f)" = anexo ] || fail "anexo não restaurado"
-[ "$(key_hash)" = "$original_key" ] || fail "chave RSA não restaurada"
-echo "ok: backup e restauração"
+has_user antes@example.com || fail "user not restored"
+has_user depois@example.com || fail "last write not restored"
+[ "$(docker exec "$id-app" cat /data/attachments/x/f)" = anexo ] || fail "attachment not restored"
+[ "$(key_hash)" = "$original_key" ] || fail "RSA key not restored"
+echo "ok: backup and restore"
 stop
 
-# Restauração que falha não pode tocar no banco que está no volume.
+# A failed restore must not touch the database on the volume.
 start RESTORE_TIMESTAMP=2000-01-01T00:00:00Z
-[ "$(timeout_wait)" != 0 ] || fail "ponto inexistente: saiu com código 0"
+[ "$(timeout_wait)" != 0 ] || fail "missing point in time: exit code 0"
 docker run --rm -v "$id-data:/data" --entrypoint sh "$image" -c 'test -s /data/db.sqlite3' \
-  || fail "restauração falha apagou o banco"
-echo "ok: restauração falha preserva o banco"
+  || fail "failed restore deleted the database"
+echo "ok: a failed restore keeps the database"
 
-# Voltar no tempo com o banco ainda no volume.
+# Go back in time with the database still on the volume.
 start "RESTORE_TIMESTAMP=$cutoff"
 wait_alive
-has_user antes@example.com || fail "ponto no tempo perdeu dados"
-if has_user depois@example.com; then fail "ponto no tempo ignorado"; fi
+has_user antes@example.com || fail "point in time lost data"
+if has_user depois@example.com; then fail "point in time ignored"; fi
 invite rollback@example.com
 stop
 
-# A mesma variável não restaura de novo.
+# The same variable does not restore again.
 start "RESTORE_TIMESTAMP=$cutoff"
 wait_alive
-has_user rollback@example.com || fail "RESTORE_TIMESTAMP aplicado duas vezes"
+has_user rollback@example.com || fail "RESTORE_TIMESTAMP applied twice"
 stop
 wipe
 
 start
 wait_alive
-has_user rollback@example.com || fail "escrita após o rollback perdida"
-if has_user depois@example.com; then fail "estado descartado voltou"; fi
+has_user rollback@example.com || fail "write after the rollback lost"
+if has_user depois@example.com; then fail "discarded state came back"; fi
 echo "ok: rollback"
 
-# Com banco no volume, o R2 não é usado para restaurar.
+# With a database on the volume, R2 is not used to restore.
 stop
 start
 wait_alive
-if grep -q "restaurando do R2" <<<"$(docker logs "$id-app" 2>&1)"; then fail "restaurou por cima do volume"; fi
+if grep -q "restoring from R2" <<<"$(docker logs "$id-app" 2>&1)"; then fail "restored over the volume"; fi
 # --- Incremental attachment mirror and heartbeats ---
 
 # rclone on the S3 test server, with the same crypt remotes as files-backup.sh.
@@ -348,4 +348,4 @@ docker run --rm --network "$id" -e R2_BUCKET=empty -e R2_ENDPOINT=http://s3:8080
 [ "$(pings /backup)" = $((sent + 1)) ] || fail "no heartbeat with nothing to back up"
 echo "ok: heartbeat with nothing to back up"
 
-echo "TUDO OK"
+echo "ALL OK"

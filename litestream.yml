@@ -10,7 +10,7 @@ dbs:
       access-key-id: ${R2_ACCESS_KEY_ID}
       secret-access-key: ${R2_SECRET_ACCESS_KEY}
 
-# Janela de restauração para um ponto no tempo: 30 dias.
+# Point-in-time restore window: 30 days.
 snapshot:
   interval: 24h
   retention: 720h
