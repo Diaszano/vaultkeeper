@@ -1,0 +1,35 @@
+name: Auto-merge
+
+# The shared workflow merges every Dependabot pull request, so only patch updates reach it:
+# minor and major are reviewed by hand. The merge waits for the checks of the "main" ruleset.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  update-type:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      value: ${{ steps.meta.outputs.update-type }}
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@v3
+
+  auto-merge:
+    needs: update-type
+    # A push keeps the waiting pull requests up to date with main
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.update-type.outputs.value == 'version-update:semver-patch') }}
+    uses: Diaszano/workflows/.github/workflows/auto-merge.yml@v2
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}

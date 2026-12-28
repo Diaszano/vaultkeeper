@@ -1,0 +1,16 @@
+dbs:
+  - path: /data/db.sqlite3
+    replica:
+      type: s3
+      bucket: ${R2_BUCKET}
+      path: ${LITESTREAM_PATH:-litestream}
+      endpoint: ${R2_ENDPOINT}
+      region: auto
+      force-path-style: true
+      access-key-id: ${R2_ACCESS_KEY_ID}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY}
+
+# Janela de restauração para um ponto no tempo: 30 dias.
+snapshot:
+  interval: 24h
+  retention: 720h

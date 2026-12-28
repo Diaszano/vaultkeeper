@@ -1,0 +1,98 @@
+name: Release
+
+# Triggered only after the full CI workflow succeeds on main, or manually on refs/heads/main.
+# Uses `expected-sha` published in Diaszano/workflows@v2 (v2.8.0+).
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 5
+    outputs:
+      eligible: ${{ steps.check.outputs.eligible }}
+      expected-sha: ${{ steps.check.outputs.expected-sha }}
+    steps:
+      - name: Verify latest CI success on main
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          TRIGGER_REF: ${{ github.ref }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          MAIN_SHA="$(gh api "repos/${REPO}/git/ref/heads/main" --jq '.object.sha')"
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            if [ "$RUN_CONCLUSION" != "success" ] || [ "$RUN_BRANCH" != "main" ]; then
+              echo "CI did not succeed on main; skipping release."
+              echo "eligible=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            TARGET_SHA="$RUN_SHA"
+            if [ "$TARGET_SHA" != "$MAIN_SHA" ]; then
+              echo "Stale workflow_run ($TARGET_SHA != main $MAIN_SHA); skipping release."
+              echo "eligible=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$TRIGGER_REF" != "refs/heads/main" ]; then
+              echo "::error::Manual release dispatch is restricted to refs/heads/main (got ${TRIGGER_REF})."
+              exit 1
+            fi
+            CI_OK="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&head_sha=${MAIN_SHA}&per_page=10" \
+              --jq '[.workflow_runs[] | select(.status=="completed" and .conclusion=="success")] | length')"
+            if [ "$CI_OK" -lt 1 ]; then
+              echo "::error::No successful CI run found for current main SHA ${MAIN_SHA}."
+              exit 1
+            fi
+            TARGET_SHA="$MAIN_SHA"
+          else
+            echo "::error::Unsupported event: ${EVENT_NAME}"
+            exit 1
+          fi
+          SUBJECT="$(gh api "repos/${REPO}/commits/${TARGET_SHA}" --jq '.commit.message | split("\n")[0]')"
+          if [[ "$SUBJECT" == chore\(release\):*"[skip ci]"* ]]; then
+            echo "Release commit detected; skipping release."
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "expected-sha=${TARGET_SHA}" >> "$GITHUB_OUTPUT"
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: gate
+    if: needs.gate.outputs.eligible == 'true'
+    uses: Diaszano/workflows/.github/workflows/release.yml@v2
+    with:
+      runs-on: "ubuntu-latest"
+      expected-sha: ${{ needs.gate.outputs.expected-sha }}
+      verify: mise run ci
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+  # Every merge that does not become a version is still published, as a GitHub pre-release.
+  prerelease:
+    needs: [gate, release]
+    if: ${{ !cancelled() && needs.gate.outputs.expected-sha != '' && needs.release.result != 'failure' && needs.release.outputs.released != 'true' }}
+    uses: Diaszano/workflows/.github/workflows/prerelease.yml@v2
+    with:
+      runs-on: "ubuntu-latest"
+      sha: ${{ needs.gate.outputs.expected-sha }}
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

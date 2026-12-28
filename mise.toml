@@ -1,0 +1,31 @@
+[tools]
+node = "26"
+actionlint = "1.7"
+shellcheck = "0.12"
+hk = "2.19"
+gitleaks = "8.30"
+"npm:@commitlint/cli" = "21.3"
+
+[tasks.lint]
+description = "Static checks"
+run = [
+  "actionlint",
+  "shellcheck entrypoint.sh files-backup.sh scripts/*.sh tests/*.sh",
+  "bash scripts/test-git-rules.sh",
+]
+
+[tasks.test]
+description = "Build the image and test /alive, backup and restore (needs Docker)"
+run = "tests/smoke.sh"
+
+[tasks.hooks]
+description = "Install the git hooks (once per clone)"
+run = "hk install --mise"
+
+[tasks.hygiene]
+description = "File and security checks of hk.pkl, over the whole repository"
+run = "hk check --all"
+
+[tasks.ci]
+description = "Everything CI runs"
+depends = ["lint", "hygiene", "test"]

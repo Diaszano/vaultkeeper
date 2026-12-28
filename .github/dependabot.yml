@@ -1,0 +1,28 @@
+# Tools pinned in mise.toml are not covered here: .github/workflows/mise-tools.yml bumps them.
+version: 2
+updates:
+  # Vaultwarden, Litestream and rclone. Daily and without cooldown: security fixes matter.
+  - package-ecosystem: 'docker'
+    directory: '/'
+    schedule:
+      interval: 'daily'
+    # "fix" makes semantic-release publish a version
+    commit-message:
+      prefix: 'fix'
+      include: 'scope'
+
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '09:00'
+      timezone: 'America/Sao_Paulo'
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: 'ci'
+      include: 'scope'
+    groups:
+      actions:
+        patterns: ['*']

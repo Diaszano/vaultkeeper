@@ -1,0 +1,57 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+// Checks of any file. They also run over the whole repository in CI, through "hk check --all".
+local hygiene = new Mapping<String, Step> {
+    ["trailing-whitespace"] = (Builtins.trailing_whitespace) { exclude = List("**/*.md") }
+    ["end-of-file"] = Builtins.newlines
+    ["line-endings"] = Builtins.mixed_line_ending
+    ["byte-order-marker"] = Builtins.byte_order_marker
+    ["large-files"] = Builtins.check_added_large_files
+    ["case-conflict"] = Builtins.check_case_conflict
+    ["portable-filenames"] = Builtins.check_portable_filenames
+    ["merge-conflict"] = Builtins.check_merge_conflict
+    ["symlinks"] = Builtins.check_symlinks
+    ["executables-have-shebangs"] = Builtins.check_executables_have_shebangs
+    ["scripts-are-executable"] = Builtins.check_shebang_scripts_are_executable
+    // The builtin only reads "text" files, which leaves out files detected as PEM.
+    // The glob keeps it from running without files, as in an empty commit.
+    ["private-key"] = (Builtins.detect_private_key) { types = null; glob = List("**/*") }
+    ["env-files"] {
+        glob = List(".env", ".env.*", "**/.env", "**/.env.*")
+        exclude = List(".env.example", "**/.env.example")
+        check = "echo 'ERROR: do not commit env files:' {{files}} >&2; exit 1"
+    }
+    // No "typos", unlike gocore: the repository is in Portuguese and it only knows English.
+    ["shellcheck"] = Builtins.shellcheck
+    ["actionlint"] = Builtins.actionlint
+}
+
+hooks {
+    ["pre-commit"] {
+        // Fixes what it can (spaces, final newline) and leaves unstaged changes alone.
+        fix = true
+        stash = "git"
+        steps {
+            ["secrets"] = Builtins.gitleaks
+            ...hygiene
+        }
+    }
+    ["commit-msg"] {
+        steps {
+            ["message"] { check = "commitlint --edit {{commit_msg_file}}" }
+        }
+    }
+    ["pre-push"] {
+        steps {
+            ["smoke"] { check = "bash tests/smoke.sh" }
+        }
+    }
+    ["check"] {
+        steps { ...hygiene }
+    }
+    ["fix"] {
+        fix = true
+        steps { ...hygiene }
+    }
+}
