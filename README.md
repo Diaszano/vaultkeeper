@@ -128,11 +128,11 @@ Os workflows usam os de [Diaszano/workflows](https://github.com/Diaszano/workflo
 2. Cadastre os dois também nos secrets do Dependabot:
 
    ```sh
-   gh secret set RELEASE_APP_PRIVATE_KEY --app dependabot -R Diaszano/vaultwarden-litestream < chave.pem
-   gh secret set RELEASE_APP_ID --app dependabot -R Diaszano/vaultwarden-litestream --body "<client id>"
+   gh secret set RELEASE_APP_PRIVATE_KEY --app dependabot -R Diaszano/vaultkeeper < chave.pem
+   gh secret set RELEASE_APP_ID --app dependabot -R Diaszano/vaultkeeper --body "<client id>"
    ```
 
-3. No clone de `Diaszano/workflows`, aplique o padrão: `scripts/github-standard.sh Diaszano/vaultwarden-litestream`.
+3. No clone de `Diaszano/workflows`, aplique o padrão: `scripts/github-standard.sh Diaszano/vaultkeeper`.
 
 **Não pule o passo 3.** O merge automático espera os checks obrigatórios do ruleset. Sem eles, um PR de patch pode entrar sem teste.
 
