@@ -162,7 +162,7 @@ Each version published by semantic-release also becomes a `linux/amd64` and `lin
 docker pull ghcr.io/diaszano/vaultkeeper:latest
 ```
 
-The version is this repository's, not Vaultwarden's. The release scans the image with Trivy: on a HIGH or CRITICAL finding, none of those tags are published (only the `sha-<commit>` build tag exists), although the git tag and the GitHub release do. Pre-releases produce no image, and Railway keeps building from the `Dockerfile`.
+The version is this repository's, not Vaultwarden's. Each image ships with an SBOM and provenance, and its Alpine packages are upgraded at build time. It is **not** scanned: the latest rclone and Litestream releases still carry HIGH CVEs in Go dependencies, which would block every image. Pre-releases produce no image, and Railway keeps building from the `Dockerfile`.
 
 ## GitHub repository setup
 
