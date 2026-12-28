@@ -5,7 +5,8 @@
 | Dado | Como é copiado | Frequência | Criptografia |
 |---|---|---|---|
 | `db.sqlite3` | Litestream, em `<bucket>/litestream/` | contínua (~1 s), 30 dias de histórico | apenas a do R2, em repouso |
-| `attachments/`, `sends/`, `rsa_key*`, `config.json` | `tar` + `rclone crypt`, em `<bucket>/files/` | a cada 24 h, 30 dias | no cliente, com `BACKUP_PASSWORD` |
+| `attachments/`, `sends/` | espelho incremental (`rclone crypt`), em `<bucket>/attachments/` | a cada 24 h; removidos ficam 30 dias no histórico | no cliente, com `BACKUP_PASSWORD` |
+| `rsa_key*`, `config.json` | `tar` + `rclone crypt`, em `<bucket>/files/` | a cada 24 h, 30 dias | no cliente, com `BACKUP_PASSWORD` |
 
 > O Litestream 0.5 não criptografa no cliente. O conteúdo dos cofres já é criptografado pelo Bitwarden, mas e-mails e outros metadados ficam legíveis para quem tiver acesso ao bucket.
 
@@ -27,11 +28,13 @@ Na inicialização, o banco é restaurado se não existir em `/data` (ou se voc�
 | `SIGNUPS_ALLOWED` | não | Coloque `false` depois de criar as contas |
 | `ADMIN_TOKEN` | não | Hash Argon2; vazio desativa `/admin` |
 | `ALLOW_EMPTY_DB` | não | `true` **só na primeira instalação** |
-| `RESTORE_TIMESTAMP` | não | Volta o banco para um instante (ver abaixo) |
+| `RESTORE_TIMESTAMP` | não | Volta o banco para um instante, em UTC com `Z` (ver abaixo) |
 | `LITESTREAM_PATH` | não | Prefixo da réplica no bucket (padrão `litestream`) |
 | `BACKUP_INTERVAL` | não | Padrão `24h` |
 | `BACKUP_INITIAL_DELAY` | não | Espera antes do primeiro backup de arquivos (padrão `5m`) |
-| `BACKUP_RETENTION` | não | Padrão `30d` |
+| `BACKUP_RETENTION` | não | Um inteiro positivo com `s`, `m`, `h`, `d`, `w`, `M` (meses) ou `y`. Padrão `30d`; formas como `1h30m` são recusadas e nada é apagado |
+| `BACKUP_HEARTBEAT_URL` | não | Recebe um GET após cada backup de arquivos com sucesso. Use um monitor (healthchecks.io, Uptime Kuma) que avise quando os pings pararem |
+| `LITESTREAM_HEARTBEAT_URL` | não | Recebe um GET a cada 5 min enquanto a replicação do banco está saudável |
 
 As demais variáveis do [Vaultwarden](https://github.com/dani-garcia/vaultwarden/blob/main/.env.template) (SMTP, push etc.) também funcionam. `DATA_FOLDER`, `DATABASE_URL` e `ENABLE_DB_WAL` são fixadas pelo container.
 
@@ -54,7 +57,7 @@ A configuração é feita no painel. O repositório não tem `railway.toml`, por
 5. Em **Settings** → **Watch Paths**, informe `Dockerfile`, `entrypoint.sh`, `files-backup.sh` e `litestream.yml`. Assim o commit de release, que só muda o `CHANGELOG.md`, não provoca outro deploy.
 6. Em **Settings** → **Networking**, gere o domínio e coloque a URL em `DOMAIN`. O container escuta na porta da variável `PORT` do Railway.
 7. Crie sua conta, depois defina `SIGNUPS_ALLOWED=false` e **remova `ALLOW_EMPTY_DB`**.
-8. Confira no bucket se apareceram as pastas `litestream/` e `files/`.
+8. Confira no bucket se apareceram as pastas `litestream/`, `files/` e, havendo anexos ou sends, `attachments/`.
 
 Com volume, cada redeploy tem alguns segundos de indisponibilidade.
 
@@ -73,9 +76,23 @@ O Railway publica os merges na `main`, inclusive os automáticos. Uma versão pa
 
 Monte um volume vazio em `/data`, mantenha as mesmas variáveis (sem `ALLOW_EMPTY_DB`) e faça o deploy. O banco e os arquivos voltam sozinhos.
 
+No bucket, os arquivos ficam assim:
+
+```text
+files/files-<ts>.tar.gz                  config.json e rsa_key*
+attachments/current/{attachments,sends}  espelho atual
+attachments/history/<ts>/                o que o backup de <ts> removeu ou substituiu
+```
+
+Os nomes dentro de `files/` e `attachments/` são criptografados. Backups antigos, com anexos dentro do tar, continuam restaurando.
+
+Se `attachments/` ou `sends/` estiver vazia ou ausente e o espelho tiver mais de 5 arquivos, o backup não a sincroniza, não apaga nada antigo e termina com erro. Perda parcial não é detectada: os arquivos vão para o histórico e somem depois de `BACKUP_RETENTION`.
+
+Se a perda não foi intencional, `files-backup.sh restore` traz de volta o que falta. Se você apagou tudo de propósito, o erro se repete até existir um arquivo novo no diretório.
+
 ### Voltar o banco para um instante
 
-Defina `RESTORE_TIMESTAMP` em UTC, por exemplo `2026-12-27T12:00:00Z`. No deploy seguinte, o banco é restaurado para esse instante e o anterior fica em `/data/db.sqlite3.before-restore-*`. Cada valor é aplicado uma única vez. **Remova a variável depois.**
+Defina `RESTORE_TIMESTAMP` em UTC, por exemplo `2026-12-27T12:00:00Z`. No deploy seguinte, o banco é restaurado para esse instante e o anterior fica em `/data/db.sqlite3.before-restore-*`. Cada valor é aplicado uma única vez. Os anexos e sends removidos depois desse instante também voltam, se ainda estiverem no histórico. Só vale UTC terminado em `Z`; `+00:00` é recusado. **Remova a variável depois.**
 
 ### Restaurar arquivos manualmente
 
@@ -83,7 +100,8 @@ Com `railway ssh` no serviço:
 
 ```sh
 files-backup.sh list                                     # backups disponíveis
-files-backup.sh restore files-20261227T030000Z.tar.gz    # sobrescreve os arquivos em /data
+files-backup.sh restore files-20261227T030000Z.tar.gz    # sobrescreve com o tar; do espelho, só o que falta
+files-backup.sh restore-history 20261227T030000Z         # desfaz o que o backup desse horário removeu
 files-backup.sh backup                                   # força um backup agora
 ```
 
@@ -102,6 +120,8 @@ docker run --rm --env-file .env -v "$PWD/restore:/out" \
 Não suba o container completo com o mesmo bucket enquanto a produção estiver no ar: seriam dois escritores. Apague a pasta `restore/` depois.
 
 ## Voltar para a versão anterior
+
+**Limite dos backups de arquivos:** uma imagem anterior ao espelho incremental restaura só `rsa_key*` e `config.json` dos backups novos. O espelho `attachments/` continua no bucket, mas ela não o restaura; volte a uma imagem atual para recuperá-lo.
 
 Uma versão nova pode migrar o banco, e a antiga pode não abrir o banco migrado. Por isso, volte o código **e** o banco:
 

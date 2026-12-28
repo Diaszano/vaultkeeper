@@ -14,3 +14,6 @@ dbs:
 snapshot:
   interval: 24h
   retention: 720h
+
+# Optional: pinged while replication is healthy. Empty disables it.
+heartbeat-url: "${LITESTREAM_HEARTBEAT_URL}"
