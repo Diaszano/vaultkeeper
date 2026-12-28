@@ -1,3 +1,13 @@
+## [1.2.0](https://github.com/Diaszano/vaultkeeper/compare/v1.1.0...v1.2.0) (2026-12-28)
+
+### Features
+
+* back up attachments incrementally and add heartbeats ([#4](https://github.com/Diaszano/vaultkeeper/issues/4)) ([9699d24](https://github.com/Diaszano/vaultkeeper/commit/9699d242222db8ede8ad1773796c002f41e8c698))
+
+### Bug Fixes
+
+* honor PORT in the healthcheck and harden the image build ([#3](https://github.com/Diaszano/vaultkeeper/issues/3)) ([aa68a4f](https://github.com/Diaszano/vaultkeeper/commit/aa68a4fc00b1636eb99d5cf8ab9467950478c872))
+
 ## [1.1.0](https://github.com/Diaszano/vaultkeeper/compare/v1.0.0...v1.1.0) (2026-12-28)
 
 ### Features
