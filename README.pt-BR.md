@@ -13,8 +13,8 @@
 | Dado | Como é copiado | Frequência e histórico | Criptografia |
 |---|---|---|---|
 | `db.sqlite3` | Litestream, em `<bucket>/litestream/` | contínua (~1 s), 30 dias de histórico | apenas a do R2, em repouso |
-| `attachments/`, `sends/` | espelho incremental (`rclone crypt`), em `<bucket>/attachments/` | a cada 24 h; removidos ou substituídos ficam por `BACKUP_RETENTION` (30 dias) e depois são **apagados** | no cliente, com `BACKUP_PASSWORD` |
-| `rsa_key*`, `config.json` | `tar` + `rclone crypt`, em `<bucket>/files/` | a cada 24 h, mantidos por `BACKUP_RETENTION` | no cliente, com `BACKUP_PASSWORD` |
+| `attachments/`, `sends/` | espelho incremental (`rclone crypt`), em `<bucket>/attachments/` | a cada 6 h; removidos ou substituídos ficam por `BACKUP_RETENTION` (30 dias) e depois são **apagados** | no cliente, com `BACKUP_PASSWORD` |
+| `rsa_key*`, `config.json` | `tar` + `rclone crypt`, em `<bucket>/files/` | a cada 6 h, mantidos por `BACKUP_RETENTION` | no cliente, com `BACKUP_PASSWORD` |
 
 > O Litestream 0.5 não criptografa no cliente. O conteúdo dos cofres já é criptografado pelo Bitwarden, mas e-mails e outros metadados ficam legíveis para quem tiver acesso ao bucket.
 
@@ -38,7 +38,7 @@ Na inicialização, o banco é restaurado se não existir em `/data` (ou se voc�
 | `ALLOW_EMPTY_DB` | não | `true` **só na primeira instalação** |
 | `RESTORE_TIMESTAMP` | não | Volta o banco para um instante, em UTC terminado em `Z` (ver abaixo) |
 | `LITESTREAM_PATH` | não | Prefixo da réplica no bucket (padrão `litestream`) |
-| `BACKUP_INTERVAL` | não | Intervalo entre backups de arquivos (padrão `24h`) |
+| `BACKUP_INTERVAL` | não | Intervalo entre backups de arquivos (padrão `6h`) |
 | `BACKUP_INITIAL_DELAY` | não | Espera antes do primeiro backup de arquivos (padrão `5m`) |
 | `BACKUP_RETENTION` | não | Por quanto tempo os backups antigos e o histórico de arquivos são mantidos (padrão `30d`). Um inteiro positivo com `s`, `m` (minutos), `h`, `d`, `w`, `M` (meses) ou `y`. Não altera o histórico do banco |
 | `BACKUP_HEARTBEAT_URL` | não | Recebe um GET após cada backup de arquivos com sucesso. Use um monitor (healthchecks.io, Uptime Kuma) que avise quando os pings pararem |
