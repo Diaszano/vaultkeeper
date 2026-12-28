@@ -7,7 +7,7 @@ people who read English, without risking existing data or existing backups.
 ## Goals
 - Attachments and sends are uploaded once, not re-archived every day.
 - A backup that silently stops working is noticed.
-- The published image reports healthy and is scanned before its registry tags exist.
+- The published image reports healthy and ships current Alpine packages and an SBOM.
 - English documentation by default, with a pt-BR README, badges and a license.
 
 ## Non-goals and anti-goals
@@ -64,10 +64,10 @@ The mirror is deliberately outside `files/`: an older image runs a recursive
 - Base images pinned by tag and digest (Dependabot keeps both).
 
 ### 4. CI and repository
-- Release `docker` job: `scan: true`, `sbom: true`, `attestations: true` (needs
-  `contents: write` for the SBOM upload). A HIGH/CRITICAL finding blocks the image
-  tags; the git tag and GitHub release still exist, without an image, until a fixed
-  upstream version is released. No allowlist.
+- Release `docker` job: `sbom: true`, `attestations: true` (needs `contents: write` for the
+  SBOM upload), `cache: false`. `scan` stays off (maintainer decision): the latest rclone and
+  Litestream still carry HIGH CVEs in Go dependencies, which would block every image. Turn it
+  on when both release fixes. The Dockerfile runs `apk upgrade` for the Alpine packages.
 - Apply `Diaszano/workflows` `scripts/github-standard.sh Diaszano/vaultkeeper` (ruleset,
   merge and security settings). Approved by the maintainer.
 - Repository description in English.

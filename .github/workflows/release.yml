@@ -110,6 +110,9 @@ jobs:
       ref: ${{ needs.release.outputs.tag }}
       version: ${{ needs.release.outputs.version }}
       platforms: linux/amd64,linux/arm64
-      scan: true
+      # apk upgrade must run again on every release, so no layer cache
+      cache: false
+      # No "scan": the latest rclone and Litestream still ship HIGH CVEs, which would block every
+      # image. Turn it on once both release fixed builds.
       sbom: true
       attestations: true
