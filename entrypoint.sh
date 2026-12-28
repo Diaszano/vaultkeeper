@@ -16,11 +16,21 @@ fi
 export DATA_FOLDER=/data DATABASE_URL=sqlite:///data/db.sqlite3 ENABLE_DB_WAL=true
 export ROCKET_PORT="${PORT:-${ROCKET_PORT:-80}}"
 
+# Litestream rejects its whole config on a bad URL, and monitoring must not stop the vault.
+if [ -n "${LITESTREAM_HEARTBEAT_URL:-}" ] && ! [[ "$LITESTREAM_HEARTBEAT_URL" =~ ^https?:// ]]; then
+  echo "WARNING: ignoring LITESTREAM_HEARTBEAT_URL: it must start with http:// or https://" >&2
+  unset LITESTREAM_HEARTBEAT_URL
+fi
+
 db=/data/db.sqlite3
 # RESTORE_TIMESTAMP vale uma única vez por valor, mesmo com banco no volume.
 applied=/data/.restored-at
 pending="${RESTORE_TIMESTAMP:-}"
 if [ -e "$applied" ] && [ "$(cat "$applied")" = "$pending" ]; then pending=; fi
+# The file history is compared by name, in UTC: offsets are refused.
+if [ -n "$pending" ] && ! [[ "$pending" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$ ]]; then
+  die "RESTORE_TIMESTAMP must be in UTC and end in Z, like 2026-01-31T12:00:00Z"
+fi
 
 if [ ! -e "$db" ] || [ -n "$pending" ]; then
   rm -rf "$db".restoring* /data/.db.sqlite3-litestream
@@ -35,7 +45,7 @@ if [ ! -e "$db" ] || [ -n "$pending" ]; then
 
   echo "restaurando do R2..."
   litestream restore "${args[@]}" -o "$db.restoring" "$db"
-  files-backup.sh restore
+  RESTORE_TIMESTAMP="$pending" files-backup.sh restore
 
   # Só mexe no banco atual depois que a restauração deu certo. Um WAL órfão
   # corromperia o restaurado, então sai junto.

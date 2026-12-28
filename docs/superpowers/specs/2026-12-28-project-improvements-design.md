@@ -35,7 +35,8 @@ The mirror is deliberately outside `files/`: an older image runs a recursive
 
 - `backup`: `rclone sync <dir> current/<name> --backup-dir history/<ts>/<name>`. The tar is
   uploaded last: it keeps the meaning "a backup finished".
-- Mass-loss guard: if a local directory is missing or has no files while its mirror holds
+- Mass-loss guard (attachments only, since sends expire on their own): if the directory is
+  missing or has no files while its mirror holds
   more than 5, do not sync it, log an error, skip the purge and the heartbeat, and exit
   non-zero. Partial mass loss is not detected.
 - Retention, only after a successful run: delete old `files-*` tars (as today) and purge

@@ -12,7 +12,7 @@ url=
 cleanup() {
   rc=$?
   if [ "$rc" -ne 0 ]; then docker logs "$id-app" 2>&1 | tail -n 60 || true; fi
-  docker rm -f "$id-app" "$id-s3" >/dev/null 2>&1 || true
+  docker rm -f "$id-app" "$id-s3" "$id-hb" >/dev/null 2>&1 || true
   docker volume rm "$id-data" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   rm -f "$jar"
@@ -85,7 +85,7 @@ stop() { docker stop -t 30 "$id-app" >/dev/null; }
 docker build -t "$image" .
 docker network create "$id" >/dev/null
 docker run -d --name "$id-s3" --network "$id" --network-alias s3 --entrypoint sh "$s3_image" \
-  -c 'mkdir -p /srv/vw && exec rclone serve s3 --auth-key testkey,testsecret --addr :8080 /srv' >/dev/null
+  -c 'mkdir -p /srv/vw /srv/empty && exec rclone serve s3 --auth-key testkey,testsecret --addr :8080 /srv' >/dev/null
 sleep 2
 
 must_refuse "réplica vazia"
@@ -163,4 +163,189 @@ stop
 start
 wait_alive
 if grep -q "restaurando do R2" <<<"$(docker logs "$id-app" 2>&1)"; then fail "restaurou por cima do volume"; fi
+# --- Incremental attachment mirror and heartbeats ---
+
+# rclone on the S3 test server, with the same crypt remotes as files-backup.sh.
+remote() {
+  docker run --rm --network "$id" --entrypoint sh "$s3_image" -c '
+    export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare
+    export RCLONE_CONFIG_R2_ENDPOINT=http://s3:8080 RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
+    export RCLONE_CONFIG_R2_ACCESS_KEY_ID=testkey RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=testsecret
+    pw="$(printf %s senha-de-teste | rclone obscure -)"
+    export RCLONE_CONFIG_CRYPT_TYPE=crypt RCLONE_CONFIG_CRYPT_REMOTE=r2:vw/files RCLONE_CONFIG_CRYPT_PASSWORD="$pw"
+    export RCLONE_CONFIG_MIRROR_TYPE=crypt RCLONE_CONFIG_MIRROR_REMOTE=r2:vw/attachments RCLONE_CONFIG_MIRROR_PASSWORD="$pw"
+    exec rclone "$@"' sh "$@"
+}
+app() { docker exec "$id-app" sh -c "$1"; }
+backup() { docker exec "$@" "$id-app" files-backup.sh backup; }
+# Name, inode and change time of every stored mirror object: any upload changes it.
+stored() { docker exec "$id-s3" sh -c 'find /srv/vw/attachments/*/ -type f -exec stat -c "%n %i %Z" {} + 2>/dev/null | sort' || true; }
+objects() { docker exec "$id-s3" sh -c 'find /srv/vw -type f ! -path "*/litestream/*" | sort'; }
+current() { remote lsf -R --files-only mirror:current/attachments; }
+history_files() { remote lsf -R --files-only mirror:history; }
+count() { grep -c . <<<"$1" || true; }
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+pings() { local logs; logs="$(docker logs "$id-hb" 2>&1)"; grep -c "GET $1 " <<<"$logs" || true; }
+file='/data/attachments/x/a b é.txt'
+
+# Logs the request line before answering, so no ping goes unrecorded.
+# shellcheck disable=SC2016
+docker run -d --name "$id-hb" --network "$id" --network-alias hb --entrypoint sh "$s3_image" -c '
+  cat > /h <<"EOF"
+#!/bin/sh
+read -r line; echo "$line" > /proc/1/fd/1
+cr="$(printf "\r")"
+while read -r header && [ "$header" != "$cr" ]; do :; done
+printf "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+EOF
+  chmod +x /h && exec nc -lk -p 8000 -e /h' >/dev/null
+
+stop
+start BACKUP_HEARTBEAT_URL=http://hb:8000/backup LITESTREAM_HEARTBEAT_URL=http://hb:8000/litestream
+wait_alive
+app "echo acento > '$file' && mkdir -p /data/sends/s && echo envio > '/data/sends/s/é f'"
+backup
+before="$(stored)"
+[ -n "$before" ] || fail "no attachment mirror"
+sleep 2
+backup
+[ "$(stored)" = "$before" ] || fail "unchanged attachments were uploaded again"
+echo "ok: unchanged attachments are not uploaded again"
+[ "$(pings /backup)" = 2 ] || fail "backup heartbeat not received"
+backup -e BACKUP_HEARTBEAT_URL=http://127.0.0.1:1/ || fail "unreachable heartbeat failed the backup"
+for i in $(seq 60); do
+  [ "$(pings /litestream)" = 0 ] || break
+  [ "$i" -lt 60 ] || fail "litestream heartbeat not received"
+  sleep 1
+done
+echo "ok: heartbeats"
+
+# Deleted attachments move to history.
+sleep 2
+present="$(now)"
+sleep 3
+app "rm '$file'"
+backup
+grep -q 'attachments/x/a b é.txt$' <<<"$(history_files)" || fail "deleted attachment not in history"
+if grep -q 'a b é' <<<"$(current)"; then fail "deleted attachment still in current"; fi
+stop
+wipe
+
+start
+wait_alive
+app "! test -e '$file'" || fail "plain restore brought a deleted attachment back"
+[ "$(app 'cat /data/attachments/x/f')" = anexo ] || fail "mirrored attachment not restored"
+[ "$(app "cat '/data/sends/s/é f'")" = envio ] || fail "send not restored"
+stop
+wipe
+
+start "RESTORE_TIMESTAMP=${present%Z}.5Z"
+wait_alive
+[ "$(app "cat '$file'")" = acento ] || fail "point-in-time restore lost a deleted attachment"
+echo "ok: deleted attachment returns only on a point-in-time restore"
+
+# restore-history undoes a sync.
+run="$(remote lsf --dirs-only mirror:history | tail -n1)"
+app "rm '$file'"
+docker exec "$id-app" files-backup.sh restore-history "${run%/}"
+[ "$(app "cat '$file'")" = acento ] || fail "restore-history"
+if docker exec "$id-app" files-backup.sh restore-history 20000101T000000Z; then fail "restore-history of a missing run succeeded"; fi
+echo "ok: restore-history"
+
+# A timestamp with an offset is refused before the database is touched.
+stop
+start "RESTORE_TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
+[ "$(timeout_wait)" != 0 ] || fail "timestamp with offset: exit code 0"
+grep -q "RESTORE_TIMESTAMP must" <<<"$(docker logs "$id-app" 2>&1)" || fail "timestamp with offset: no message"
+docker run --rm -v "$id-data:/data" --entrypoint sh "$image" -c \
+  'test -s /data/db.sqlite3 && ! ls /data/db.sqlite3.restoring* 2>/dev/null' || fail "timestamp with offset: database touched"
+echo "ok: refuses a timestamp with an offset"
+
+start BACKUP_HEARTBEAT_URL=http://hb:8000/backup LITESTREAM_HEARTBEAT_URL=hb:8000/no-scheme
+wait_alive
+echo "ok: a malformed heartbeat URL does not stop the vault"
+
+# A wrong password must not start a second backup set.
+before="$(objects)"
+if backup -e BACKUP_PASSWORD=other; then fail "backup accepted a wrong password"; fi
+[ "$(objects)" = "$before" ] || fail "wrong password changed the bucket"
+echo "ok: backup refuses a wrong password"
+
+# Mass-loss guard: more than 5 mirrored files and an empty directory.
+# Expanded inside the container.
+# shellcheck disable=SC2016
+app 'for i in 1 2 3 4 5 6; do echo $i > /data/attachments/x/f$i; done; rm -f /data/attachments/x/f "/data/attachments/x/a b é.txt"'
+backup
+[ "$(count "$(current)")" = 6 ] || fail "expected 6 mirrored attachments"
+app 'rm /data/attachments/x/*'
+sent="$(pings /backup)"
+if backup; then fail "mass-loss guard did not fail"; fi
+[ "$(count "$(current)")" = 6 ] || fail "mass-loss guard lost the mirror"
+[ "$(pings /backup)" = "$sent" ] || fail "mass-loss guard sent a heartbeat"
+app 'rm -r /data/attachments'
+if backup; then fail "mass-loss guard ignored a missing directory"; fi
+[ "$(count "$(current)")" = 6 ] || fail "mass-loss guard lost the mirror"
+echo "ok: mass-loss guard"
+
+# Sends expire on their own, so an empty sends/ is never mass loss.
+# shellcheck disable=SC2016
+app 'mkdir -p /data/attachments/x /data/sends/s && echo 1 > /data/attachments/x/f1 && for i in 1 2 3 4 5 6; do echo $i > /data/sends/s/$i; done'
+backup
+app 'rm /data/sends/s/*'
+backup || fail "expired sends tripped the mass-loss guard"
+[ -z "$(remote lsf -R --files-only mirror:current/sends)" ] || fail "expired sends still in current"
+echo "ok: expired sends are synced"
+
+# Unsupported retention purges nothing.
+before="$(objects)"
+runs="$(history_files)"
+app 'mkdir -p /data/attachments/x && echo 1 > /data/attachments/x/f1'
+if backup -e BACKUP_RETENTION=1h30m; then fail "accepted BACKUP_RETENTION=1h30m"; fi
+[ -z "$(comm -23 <(printf '%s\n' "$before" | grep /files/) <(objects))" ] || fail "1h30m deleted a tar"
+[ -z "$(comm -23 <(printf '%s\n' "$runs" | sort) <(history_files | sort))" ] || fail "1h30m purged history"
+# Up to 5 files, an empty directory is a real deletion.
+app 'rm -r /data/attachments'
+remote delete mirror:current/attachments --exclude '/x/f[12]'
+backup
+[ -z "$(current)" ] || fail "emptied directory not synced"
+[ -n "$(history_files)" ] || fail "expected history"
+sleep 3
+backup -e BACKUP_RETENTION=1s
+[ -z "$(history_files)" ] || fail "old history not purged"
+echo "ok: retention"
+
+# A full tar from an older version still restores.
+app 'mkdir -p /tmp/l/attachments/old /tmp/l/sends/old && echo legado > "/tmp/l/attachments/old/a é" && echo legado > /tmp/l/sends/old/f \
+  && cp /data/rsa_key.pem /tmp/l/ && tar -czf /tmp/legacy.tar.gz -C /tmp/l attachments sends rsa_key.pem'
+docker cp "$id-app:/tmp/legacy.tar.gz" "$jar.tar.gz"
+docker run --rm -i --network "$id" --entrypoint sh "$s3_image" -c 'cat > /tmp/t && export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare RCLONE_CONFIG_R2_ENDPOINT=http://s3:8080 RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true RCLONE_CONFIG_R2_ACCESS_KEY_ID=testkey RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=testsecret RCLONE_CONFIG_CRYPT_TYPE=crypt RCLONE_CONFIG_CRYPT_REMOTE=r2:vw/files && RCLONE_CONFIG_CRYPT_PASSWORD="$(printf %s senha-de-teste | rclone obscure -)" rclone copyto /tmp/t crypt:files-29990101T000000Z.tar.gz' < "$jar.tar.gz"
+rm -f "$jar.tar.gz"
+stop
+wipe
+start
+wait_alive
+[ "$(app 'cat "/data/attachments/old/a é"')" = legado ] || fail "legacy tar: attachment not restored"
+[ "$(app 'cat /data/sends/old/f')" = legado ] || fail "legacy tar: send not restored"
+echo "ok: legacy full tar restores"
+
+# A wrong password aborts startup also when only the mirror exists.
+backup
+stop
+wipe
+# Through the S3 API: the test server caches its listings.
+remote delete r2:vw/files
+must_refuse "wrong password, mirror only" BACKUP_PASSWORD=other
+start
+wait_alive
+[ "$(app 'cat "/data/attachments/old/a é"')" = legado ] || fail "mirror-only restore"
+echo "ok: restores from the mirror without a tar"
+
+# An empty volume and bucket still report a heartbeat.
+sent="$(pings /backup)"
+docker run --rm --network "$id" -e R2_BUCKET=empty -e R2_ENDPOINT=http://s3:8080 -e R2_ACCESS_KEY_ID=testkey \
+  -e R2_SECRET_ACCESS_KEY=testsecret -e BACKUP_PASSWORD=senha-de-teste -e BACKUP_HEARTBEAT_URL=http://hb:8000/backup \
+  --entrypoint files-backup.sh "$image" backup
+[ "$(pings /backup)" = $((sent + 1)) ] || fail "no heartbeat with nothing to back up"
+echo "ok: heartbeat with nothing to back up"
+
 echo "TUDO OK"
