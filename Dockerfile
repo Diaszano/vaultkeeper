@@ -10,6 +10,8 @@ COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY litestream.yml /etc/litestream.yml
 COPY --chmod=755 entrypoint.sh files-backup.sh /usr/local/bin/
+# Used only when TEMPLATES_FOLDER points here.
+COPY templates /usr/local/share/vaultkeeper/templates
 
 # The base image probes ROCKET_PORT; the entrypoint lets PORT override it.
 HEALTHCHECK --interval=60s --timeout=10s CMD ROCKET_PORT="${PORT:-$ROCKET_PORT}" /healthcheck.sh

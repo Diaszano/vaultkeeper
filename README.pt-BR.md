@@ -46,6 +46,16 @@ Na inicialização, o banco é restaurado se não existir em `/data` (ou se voc�
 
 As demais [variáveis do Vaultwarden](https://github.com/dani-garcia/vaultwarden/blob/main/.env.template) (SMTP, push etc.) também funcionam. `DATA_FOLDER`, `DATABASE_URL`, `ENABLE_DB_WAL`, `CONFIG_FILE`, `RSA_KEY_FILENAME`, `ATTACHMENTS_FOLDER` e `SENDS_FOLDER` são fixadas pelo container, que não inicia se o `/data/config.json` definir alguma delas.
 
+## Tema e e-mails em pt-BR (opcional)
+
+A imagem traz um tema Catppuccin (Latte/Macchiato) com logo própria e os e-mails em português. Vêm desligados. Para ligar, defina:
+
+```
+TEMPLATES_FOLDER=/usr/local/share/vaultkeeper/templates
+```
+
+O web vault e os apps do Bitwarden já seguem o idioma do aparelho, e os apps mantêm o próprio tema. Veja [templates/README.md](templates/README.md).
+
 ## 1. Criar o bucket no R2
 
 1. No painel da Cloudflare, abra **R2 Object Storage** → **Create bucket** (por exemplo, `vaultwarden-backup`). Deixe o bucket privado.
