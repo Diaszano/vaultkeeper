@@ -107,6 +107,14 @@ for i in $(seq 60); do
 done
 echo "ok: healthcheck with PORT=8080"
 stop
+
+# A broken template stops Vaultwarden at startup, so boot once with them on.
+start TEMPLATES_FOLDER=/usr/local/share/vaultkeeper/templates
+wait_alive
+css="$(curl -fsS "$url/css/vaultwarden.css")" || fail "templates: no CSS"
+grep -qF '239 241 245' <<<"$css" || fail "templates: theme not applied"
+echo "ok: templates load"
+stop
 start
 wait_alive
 invite antes@example.com
