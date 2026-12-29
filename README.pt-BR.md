@@ -44,7 +44,7 @@ Na inicialização, o banco é restaurado se não existir em `/data` (ou se voc�
 | `BACKUP_HEARTBEAT_URL` | não | Recebe um GET após cada backup de arquivos com sucesso. Use um monitor (healthchecks.io, Uptime Kuma) que avise quando os pings pararem |
 | `LITESTREAM_HEARTBEAT_URL` | não | Recebe um GET a cada 5 min enquanto a replicação do banco está saudável. Um valor que não começa com `http://` ou `https://` é ignorado, com um aviso no log |
 
-As demais [variáveis do Vaultwarden](https://github.com/dani-garcia/vaultwarden/blob/main/.env.template) (SMTP, push etc.) também funcionam. `DATA_FOLDER`, `DATABASE_URL` e `ENABLE_DB_WAL` são fixadas pelo container.
+As demais [variáveis do Vaultwarden](https://github.com/dani-garcia/vaultwarden/blob/main/.env.template) (SMTP, push etc.) também funcionam. `DATA_FOLDER`, `DATABASE_URL`, `ENABLE_DB_WAL`, `CONFIG_FILE`, `RSA_KEY_FILENAME`, `ATTACHMENTS_FOLDER` e `SENDS_FOLDER` são fixadas pelo container, que não inicia se o `/data/config.json` definir alguma delas.
 
 ## 1. Criar o bucket no R2
 

@@ -44,7 +44,7 @@ On startup the database is restored if it does not exist in `/data` (or if you a
 | `BACKUP_HEARTBEAT_URL` | no | Gets a GET after each successful file backup. Point it at a monitor (healthchecks.io, Uptime Kuma) that alerts when the pings stop |
 | `LITESTREAM_HEARTBEAT_URL` | no | Gets a GET every 5 min while database replication is healthy. A value that does not start with `http://` or `https://` is ignored, with a warning in the log |
 
-The other [Vaultwarden variables](https://github.com/dani-garcia/vaultwarden/blob/main/.env.template) (SMTP, push and so on) work too. `DATA_FOLDER`, `DATABASE_URL` and `ENABLE_DB_WAL` are fixed by the container.
+The other [Vaultwarden variables](https://github.com/dani-garcia/vaultwarden/blob/main/.env.template) (SMTP, push and so on) work too. `DATA_FOLDER`, `DATABASE_URL`, `ENABLE_DB_WAL`, `CONFIG_FILE`, `RSA_KEY_FILENAME`, `ATTACHMENTS_FOLDER` and `SENDS_FOLDER` are fixed by the container, which refuses to start if `/data/config.json` sets one of them.
 
 ## 1. Create the R2 bucket
 
