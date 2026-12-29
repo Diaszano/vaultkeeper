@@ -1,3 +1,9 @@
+## [1.4.1](https://github.com/Diaszano/vaultkeeper/compare/v1.4.0...v1.4.1) (2026-12-29)
+
+### Bug Fixes
+
+* follow up on the theme and email templates ([#10](https://github.com/Diaszano/vaultkeeper/issues/10)) ([0ca8c21](https://github.com/Diaszano/vaultkeeper/commit/0ca8c21982829bcbfb2139d729a63f4c0ab27f4d))
+
 ## [1.4.0](https://github.com/Diaszano/vaultkeeper/compare/v1.3.1...v1.4.0) (2026-12-29)
 
 ### Features
