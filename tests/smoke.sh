@@ -163,6 +163,29 @@ stop
 start
 wait_alive
 if grep -q "restoring from R2" <<<"$(docker logs "$id-app" 2>&1)"; then fail "restored over the volume"; fi
+
+# The database and the backed-up paths cannot be moved.
+stop
+start DATABASE_URL=sqlite:///tmp/other.sqlite3 DATABASE_URL_FILE=/tmp/missing DATA_FOLDER=/tmp/d ENABLE_DB_WAL=false \
+  CONFIG_FILE=/tmp/config.json RSA_KEY_FILENAME=/tmp/key ATTACHMENTS_FOLDER=/tmp/a SENDS_FOLDER=/tmp/s
+wait_alive
+has_user rollback@example.com || fail "environment replaced the database"
+docker exec "$id-app" sh -c 'for f in other.sqlite3 d key.pem a s; do ! test -e "/tmp/$f" || exit 1; done' \
+  || fail "environment moved a fixed path"
+echo "ok: fixed variables ignore the environment"
+# The admin panel saves config.json, which must keep working.
+docker exec "$id-app" sh -c 'echo "{\"invitation_org_name\": \"Vault\", \"database_url\": null}" > /data/config.json'
+stop
+start
+wait_alive
+docker exec "$id-app" sh -c 'echo "{\"database_url\": \"sqlite:///tmp/other.sqlite3\"}" > /data/config.json'
+stop
+start
+[ "$(timeout_wait)" != 0 ] || fail "database_url in config.json: exit code 0"
+grep -q "fixed by the container" <<<"$(docker logs "$id-app" 2>&1)" || fail "database_url in config.json: no message"
+docker run --rm -v "$id-data:/data" --entrypoint rm "$image" /data/config.json
+echo "ok: refuses a database_url in config.json"
+
 # --- Incremental attachment mirror and heartbeats ---
 
 # rclone on the S3 test server, with the same crypt remotes as files-backup.sh.

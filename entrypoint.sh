@@ -14,6 +14,11 @@ fi
 
 # Fixed: Litestream only replicates this file, and only in WAL mode.
 export DATA_FOLDER=/data DATABASE_URL=sqlite:///data/db.sqlite3 ENABLE_DB_WAL=true
+# Fixed: the file backup only covers these paths.
+export CONFIG_FILE=/data/config.json RSA_KEY_FILENAME=/data/rsa_key
+export ATTACHMENTS_FOLDER=/data/attachments SENDS_FOLDER=/data/sends
+# Vaultwarden panics when a variable and its _FILE version are both set.
+unset {DATA_FOLDER,DATABASE_URL,ENABLE_DB_WAL,CONFIG_FILE,RSA_KEY_FILENAME,ATTACHMENTS_FOLDER,SENDS_FOLDER}_FILE
 export ROCKET_PORT="${PORT:-${ROCKET_PORT:-80}}"
 
 # Litestream rejects its whole config on a bad URL, and monitoring must not stop the vault.
@@ -56,6 +61,14 @@ if [ ! -e "$db" ] || [ -n "$pending" ]; then
   # The database goes in last: it marks that the restore finished.
   if [ -e "$db.restoring" ]; then mv "$db.restoring" "$db"; fi
   if [ -n "$pending" ]; then printf %s "$pending" > "$applied"; fi
+fi
+
+# config.json wins over the environment. Checked here because the restore may bring it back.
+if [ -e "$CONFIG_FILE" ]; then
+  fixed='"(data_folder|database_url|enable_db_wal|rsa_key_filename|attachments_folder|sends_folder)":[^n]'
+  if grep -qE "$fixed" <<<"$(tr -d '[:space:]' < "$CONFIG_FILE")"; then
+    die "remove data_folder, database_url, enable_db_wal, rsa_key_filename, attachments_folder and sends_folder from $CONFIG_FILE: they are fixed by the container"
+  fi
 fi
 
 files-backup.sh loop &
