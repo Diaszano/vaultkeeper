@@ -66,7 +66,18 @@ Also set `SMTP_EMBED_IMAGES=false`, or every email carries two unused image atta
 
 Do not create lifecycle rules that delete objects: the container already handles retention.
 
-**What is encrypted.** Vault items are encrypted by the Bitwarden clients, and `BACKUP_PASSWORD` encrypts the file backups. The database replica has no encryption of its own: email addresses, organization names, 2FA secrets and other metadata are readable by anyone who can read the bucket. Keep the token restricted to this bucket. The same token can also delete every backup, so export your vault from time to time and keep that copy offline.
+**What is encrypted.** Vault items are encrypted by the Bitwarden clients, and `BACKUP_PASSWORD` encrypts the file backups. The database replica is encrypted only if you set `LITESTREAM_SSE_KEY`; without it, email addresses, organization names, 2FA secrets and other metadata are readable by anyone who can read the bucket. Keep the token restricted to this bucket. The same token can also delete every backup, so export your vault from time to time and keep that copy offline.
+
+### Encrypt the database replica
+
+R2 encrypts the replica with a key you provide ([SSE-C](https://developers.cloudflare.com/r2/examples/ssec/)) and does not store it. The key travels to Cloudflare over HTTPS with each request, so this protects against a leaked R2 token, not against Cloudflare.
+
+1. Generate a key with `openssl rand -base64 32` and keep a copy outside the server and outside this vault. **Losing it loses the database backup.**
+2. Set `LITESTREAM_SSE_KEY` to it and `LITESTREAM_PATH` to a new path, such as `litestream-enc`, and deploy.
+3. [Check the backup on your computer](#check-the-backup-on-your-computer) with both variables in `.env`.
+4. Only then delete the old `litestream/` folder in the bucket: it is not encrypted.
+
+The restore history starts again at the move. To go back to an earlier instant, remove both variables while the old folder still exists.
 
 ## 2. Deploy on Railway
 

@@ -9,6 +9,8 @@ dbs:
       force-path-style: true
       access-key-id: ${R2_ACCESS_KEY_ID}
       secret-access-key: ${R2_SECRET_ACCESS_KEY}
+      # Optional SSE-C: R2 encrypts with this key and does not store it. Empty disables it.
+      sse-customer-key: ${LITESTREAM_SSE_KEY}
 
 # Point-in-time restore window: 30 days.
 snapshot:

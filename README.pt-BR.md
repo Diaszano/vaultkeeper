@@ -66,7 +66,18 @@ Defina também `SMTP_EMBED_IMAGES=false`, senão todo e-mail leva dois anexos de
 
 Não crie regras de lifecycle que apaguem objetos: a retenção já é feita pelo container.
 
-**O que é criptografado.** Os itens do cofre são cifrados pelos clientes Bitwarden, e a `BACKUP_PASSWORD` cifra os backups de arquivos. A réplica do banco não tem criptografia própria: e-mails, nomes de organizações, segredos de 2FA e outros metadados podem ser lidos por quem tiver acesso de leitura ao bucket. Mantenha o token restrito a este bucket. O mesmo token também apaga todos os backups, então exporte o cofre de tempos em tempos e guarde a cópia offline.
+**O que é criptografado.** Os itens do cofre são cifrados pelos clientes Bitwarden, e a `BACKUP_PASSWORD` cifra os backups de arquivos. A réplica do banco só é cifrada se você definir `LITESTREAM_SSE_KEY`; sem ela, e-mails, nomes de organizações, segredos de 2FA e outros metadados podem ser lidos por quem tiver acesso de leitura ao bucket. Mantenha o token restrito a este bucket. O mesmo token também apaga todos os backups, então exporte o cofre de tempos em tempos e guarde a cópia offline.
+
+### Criptografar a réplica do banco
+
+O R2 cifra a réplica com uma chave sua ([SSE-C](https://developers.cloudflare.com/r2/examples/ssec/)) e não a guarda. A chave vai até a Cloudflare por HTTPS em cada pedido, então isso protege contra um token do R2 vazado, não contra a Cloudflare.
+
+1. Gere a chave com `openssl rand -base64 32` e guarde uma cópia fora do servidor e fora deste cofre. **Perder a chave é perder o backup do banco.**
+2. Defina `LITESTREAM_SSE_KEY` com ela e `LITESTREAM_PATH` com um caminho novo, como `litestream-enc`, e faça o deploy.
+3. Confira o backup no seu computador (seção de restauração) com as duas variáveis no `.env`.
+4. Só então apague a pasta `litestream/` antiga do bucket: ela não é cifrada.
+
+O histórico de restauração recomeça na mudança. Para voltar a um instante anterior, remova as duas variáveis enquanto a pasta antiga existir.
 
 ## 2. Deploy no Railway
 
