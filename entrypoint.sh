@@ -7,6 +7,11 @@ for v in R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY BACKUP_PASS
   [ -n "${!v:-}" ] || die "missing required variable: $v"
 done
 
+# Encrypted and plain replica files cannot share a path.
+if [ -n "${LITESTREAM_SSE_KEY:-}" ] && [ -z "${LITESTREAM_PATH:-}" ]; then
+  die "LITESTREAM_SSE_KEY needs LITESTREAM_PATH set to a new path, such as litestream-enc"
+fi
+
 # Without the volume, attachments and keys would be lost on every deploy.
 if [ -n "${RAILWAY_ENVIRONMENT_ID:-}" ] && [ "${RAILWAY_VOLUME_MOUNT_PATH:-}" != /data ]; then
   die "mount a Railway volume at /data"
@@ -70,6 +75,16 @@ if [ -e "$CONFIG_FILE" ]; then
     die "remove data_folder, database_url, enable_db_wal, rsa_key_filename, attachments_folder and sends_folder from $CONFIG_FILE: they are fixed by the container"
   fi
 fi
+
+# Litestream's local state belongs to one replica path: with another one it uploads nothing.
+# Dropping it makes Litestream send a full copy. A key without a marker means the path just changed.
+marker=/data/.replica-path
+replica="${LITESTREAM_PATH:-litestream}"
+previous="$replica"
+if [ -n "${LITESTREAM_SSE_KEY:-}" ]; then previous=litestream; fi
+if [ -e "$marker" ]; then previous="$(cat "$marker")"; fi
+if [ "$replica" != "$previous" ]; then rm -rf /data/.db.sqlite3-litestream; fi
+printf %s "$replica" > "$marker"
 
 files-backup.sh loop &
 exec litestream replicate -exec /start.sh

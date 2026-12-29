@@ -380,4 +380,30 @@ docker run --rm --network "$id" -e R2_BUCKET=empty -e R2_ENDPOINT=http://s3:8080
 [ "$(pings /backup)" = $((sent + 1)) ] || fail "no heartbeat with nothing to back up"
 echo "ok: heartbeat with nothing to back up"
 
+# A new replica path on a volume with a database must get a full copy, and so must the way back.
+# The test server does not support SSE-C: encryption itself is not covered here.
+stop
+wipe
+must_refuse "encryption key without a new path" "LITESTREAM_SSE_KEY=$(openssl rand -base64 32)"
+
+# move <mail> [VAR=value]: invite on the existing volume, then restore from that path alone.
+move() {
+  local mail="$1"; shift
+  stop
+  start "$@"
+  wait_alive
+  invite "$mail"
+  stop
+  wipe
+  start "$@"
+  wait_alive
+  has_user "$mail" || fail "replica path change: lost $mail"
+}
+start
+wait_alive
+move moved@example.com LITESTREAM_PATH=litestream-2
+move back@example.com
+has_user moved@example.com || fail "replica path change: lost the data from the second path"
+echo "ok: replica path can change and change back"
+
 echo "ALL OK"
