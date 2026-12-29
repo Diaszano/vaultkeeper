@@ -2,6 +2,7 @@
 # Builds the image and tests /alive, backup and restore against a local S3.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+tests/templates.sh
 
 image=vw-smoke
 id="vw-smoke-$$"
