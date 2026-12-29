@@ -1,3 +1,9 @@
+## [1.3.1](https://github.com/Diaszano/vaultkeeper/compare/v1.3.0...v1.3.1) (2026-12-29)
+
+### Bug Fixes
+
+* keep the database and backed-up paths fixed ([#8](https://github.com/Diaszano/vaultkeeper/issues/8)) ([d572ae4](https://github.com/Diaszano/vaultkeeper/commit/d572ae486fe0b9b55c0863f629eeb555032733b9))
+
 ## [1.3.0](https://github.com/Diaszano/vaultkeeper/compare/v1.2.0...v1.3.0) (2026-12-28)
 
 ### Features
