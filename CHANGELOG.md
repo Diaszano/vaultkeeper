@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/Diaszano/vaultkeeper/compare/v1.3.1...v1.4.0) (2026-12-29)
+
+### Features
+
+* add an optional Catppuccin theme and pt-BR emails ([#9](https://github.com/Diaszano/vaultkeeper/issues/9)) ([bd23488](https://github.com/Diaszano/vaultkeeper/commit/bd23488c1d3f3871eacee9022ba205826993621a))
+
 ## [1.3.1](https://github.com/Diaszano/vaultkeeper/compare/v1.3.0...v1.3.1) (2026-12-29)
 
 ### Bug Fixes
