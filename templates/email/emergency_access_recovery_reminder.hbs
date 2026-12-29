@@ -1,6 +1,6 @@
 A solicitação de acesso de emergência de {{{grantee_name}}} está pendente
 <!---------------->
-{{grantee_name}} tem uma solicitação pendente de acesso de emergência do tipo {{atype}} à sua conta. Você pode entrar no cofre web ({{url}}) para aprovar ou recusar essa solicitação.
+{{grantee_name}} tem uma solicitação pendente de acesso de emergência do tipo {{#if (eq atype "View")}}somente leitura{{else}}controle total{{/if}} à sua conta. Você pode entrar no cofre web ({{url}}) para aprovar ou recusar essa solicitação.
 
 Se você não fizer nada, a solicitação será aprovada automaticamente após {{days_left}} dia(s).
 {{> email/email_footer_text }}

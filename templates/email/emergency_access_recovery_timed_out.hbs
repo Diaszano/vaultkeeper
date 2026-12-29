@@ -1,4 +1,4 @@
 Acesso de emergência concedido a {{{grantee_name}}}
 <!---------------->
-{{grantee_name}} recebeu acesso de emergência do tipo {{atype}} à sua conta. Você pode entrar no cofre web ({{url}}) para revogar esse acesso.
+{{grantee_name}} recebeu acesso de emergência do tipo {{#if (eq atype "View")}}somente leitura{{else}}controle total{{/if}} à sua conta. Você pode entrar no cofre web ({{url}}) para revogar esse acesso.
 {{> email/email_footer_text }}

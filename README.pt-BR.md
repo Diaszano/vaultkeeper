@@ -56,6 +56,8 @@ TEMPLATES_FOLDER=/usr/local/share/vaultkeeper/templates
 
 O web vault e os apps do Bitwarden já seguem o idioma do aparelho, e os apps mantêm o próprio tema. Veja [templates/README.md](templates/README.md).
 
+Defina também `SMTP_EMBED_IMAGES=false`, senão todo e-mail leva dois anexos de imagem sem uso.
+
 ## 1. Criar o bucket no R2
 
 1. No painel da Cloudflare, abra **R2 Object Storage** → **Create bucket** (por exemplo, `vaultwarden-backup`). Deixe o bucket privado.
@@ -63,6 +65,8 @@ O web vault e os apps do Bitwarden já seguem o idioma do aparelho, e os apps ma
 3. Copie o **Access Key ID**, o **Secret Access Key** e o endpoint S3. O secret só aparece uma vez.
 
 Não crie regras de lifecycle que apaguem objetos: a retenção já é feita pelo container.
+
+**O que é criptografado.** Os itens do cofre são cifrados pelos clientes Bitwarden, e a `BACKUP_PASSWORD` cifra os backups de arquivos. A réplica do banco não tem criptografia própria: e-mails, nomes de organizações, segredos de 2FA e outros metadados podem ser lidos por quem tiver acesso de leitura ao bucket. Mantenha o token restrito a este bucket. O mesmo token também apaga todos os backups, então exporte o cofre de tempos em tempos e guarde a cópia offline.
 
 ## 2. Deploy no Railway
 
@@ -72,7 +76,7 @@ A configuração é feita no painel; o repositório não tem `railway.toml`.
 2. Adicione um **Volume** ao serviço, montado em `/data`. Sem ele o container não inicia.
 3. Em **Variables**, cadastre as variáveis de [`.env.example`](.env.example). Na primeira instalação, use `ALLOW_EMPTY_DB=true`.
 4. Em **Settings**: **Healthcheck Path** `/alive`, **Replicas** 1, **Restart Policy** `On Failure`.
-5. Em **Settings** → **Watch Paths**, informe `Dockerfile`, `entrypoint.sh`, `files-backup.sh` e `litestream.yml`. Assim o commit de release, que só muda o `CHANGELOG.md`, não provoca outro deploy.
+5. Em **Settings** → **Watch Paths**, informe `Dockerfile`, `entrypoint.sh`, `files-backup.sh`, `litestream.yml` e `templates/**`. Assim o commit de release, que só muda o `CHANGELOG.md`, não provoca outro deploy.
 6. Em **Settings** → **Networking**, gere o domínio e coloque a URL em `DOMAIN`. O container escuta na porta da variável `PORT` do Railway.
 7. Crie sua conta, depois defina `SIGNUPS_ALLOWED=false` e **remova `ALLOW_EMPTY_DB`**.
 8. Confira no bucket se apareceram as pastas `litestream/`, `files/` e, havendo anexos ou sends, `attachments/`. O primeiro backup de arquivos roda 5 minutos após a inicialização.

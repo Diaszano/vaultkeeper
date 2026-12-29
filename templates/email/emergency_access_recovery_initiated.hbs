@@ -1,6 +1,6 @@
 {{{grantee_name}}} solicitou acesso de emergência
 <!---------------->
-{{grantee_name}} iniciou uma solicitação de acesso de emergência do tipo {{atype}} à sua conta. Você pode entrar no cofre web ({{url}}) para aprovar ou recusar essa solicitação.
+{{grantee_name}} iniciou uma solicitação de acesso de emergência do tipo {{#if (eq atype "View")}}somente leitura{{else}}controle total{{/if}} à sua conta. Você pode entrar no cofre web ({{url}}) para aprovar ou recusar essa solicitação.
 
 Se você não fizer nada, a solicitação será aprovada automaticamente após {{wait_time_days}} dia(s).
 {{> email/email_footer_text }}
