@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/Diaszano/vaultkeeper/compare/v1.4.1...v1.5.0) (2026-12-29)
+
+### Features
+
+* allow encrypting the database replica ([#11](https://github.com/Diaszano/vaultkeeper/issues/11)) ([a6ea4bf](https://github.com/Diaszano/vaultkeeper/commit/a6ea4bf829cce86af1248c0c6fd882d718b48150))
+
 ## [1.4.1](https://github.com/Diaszano/vaultkeeper/compare/v1.4.0...v1.4.1) (2026-12-29)
 
 ### Bug Fixes
